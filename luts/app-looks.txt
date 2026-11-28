@@ -17,15 +17,17 @@
 # balance). The film's own balance: tungsten 3200 K, daylight cine and slide 5500 K. Applied at conversion: the JPEG
 # records what auto chose (FilmBalance.java); Film (full) puts back all of the film's cast, Film puts back what a lab
 # scan left: negatives and cine 65% corrected out, slides 15% (labs matched slides rather than correcting them).
-# Colour negatives otherwise (lab scans are colour-corrected), instant, B&W and creative looks keep the camera's.
+# 0.67 (outside review of Portra 400, Gold 200, Superia 400, Polaroid 669 on the test set): colour negatives 5500:65 too
+# (a lab scan corrected most, not all: lamp-lit frames stay golden), instant 5500:15 like slides (a positive print, no
+# scanner). B&W, the Fuji simulations (camera modes), 2383 (a print film), Eterna and the creative looks keep the camera's.
 ## Kodak negative | Kodak
-portra400   35   65
-portra160   20   60
-portra800   60   60
-gold200     35
-ultramax    45
-colorplus   40
-ektar100    15
+portra400   35   65  wb=5500:65
+portra160   20   60  wb=5500:65
+portra800   60   60  wb=5500:65
+gold200     35  wb=5500:65
+ultramax    45  wb=5500:65
+colorplus   40  wb=5500:65
+ektar100    15  wb=5500:65
 ## Cinema | Cine
 almostdark  35  wb=3200:65
 vision500t  35  wb=3200:65
@@ -35,13 +37,13 @@ cs50d       20   100  50   -2  wb=5500:65
 k2383       30   80
 eterna      30
 ## Fuji & Agfa negative | Fuji
-fuji400h    35
-pro160ns    20
-reala100    25
-superia400  55   70
-superia1600 60
-fujic200    35
-vista200    35
+fuji400h    35  wb=5500:65
+pro160ns    20  wb=5500:65
+reala100    25  wb=5500:65
+superia400  55   70  wb=5500:65
+superia1600 60  wb=5500:65
+fujic200    35  wb=5500:65
+vista200    35  wb=5500:65
 ## Fuji simulations | Sims
 classicchrome 20
 classicneg  30
@@ -53,9 +55,9 @@ provia100f  20  wb=5500:15
 astia100f   20   70  wb=5500:15
 velvia50    15  wb=5500:15
 ## Instant | Instant
-pola669     35   75
-sx70        35
-fp100c      30
+pola669     35   75  wb=5500:15
+sx70        35  wb=5500:15
+fp100c      30  wb=5500:15
 ## Specialty | Special
 metropolis  45   85
 aerochrome  35   100  50

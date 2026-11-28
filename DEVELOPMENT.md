@@ -780,3 +780,13 @@ house frame (DSC02166) was the one that worked.
   (the user: "don't have to correct too hard"): slide 0.20 -> 0.08, an even floor of 9 (p4), blue_sat 0.80. Grey
   31 -> 24 (was 15), 63 -> 46 (39), 127 and 255 unchanged; a sky blue (89,140,217) -> (79,142,213) (was 61,147,236).
 - Only `e100.lut` changes.
+
+## 0.67: the film white balance for colour negatives and instant film
+- Test set, Camera / Film / Film (full) for Portra 400, Gold 200, Superia 400 and Polaroid 669 (FilmBalanceTest per-photo
+  tables, 5500 K, lab 65% and 15%). Daylight barely moves (auto chose ~4900-5100 K); lamp-lit frames go golden (Portra
+  DSC01424: auto 2850 K -> 3416 K); the LED kitchen (auto 5050 K) does not move.
+- Outside review: negatives behave like 50D (the reference), Portra and Superia stay distinct under tungsten, Gold the
+  warmest in every column; Polaroid is a positive print with no scanner, so with the slides at 0-25%. "The white-balance
+  system finished across the whole set."
+- `wb=5500:65` for the 14 colour negatives, `wb=5500:15` for Polaroid 669, SX-70 and FP-100C. B&W, the Fuji simulations,
+  2383, Eterna and the creative looks keep the camera's. Only `looks.txt` changes (no look table).

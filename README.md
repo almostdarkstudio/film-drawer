@@ -30,7 +30,7 @@ halation was rebuilt (0.60) and several looks have changed: see the [releases](.
   the background (about 20-40 s per photo at JPEG size M on an a7R II, CineStill 800T the longest). When it is done,
   "Developed" and the film's name show for a moment. A quick review of each photo in its look is in Controls (off by default).
 - **The film's own white balance** (Sony a7R II): each look of a film with a fixed balance shows it as a lab scan of that
-  film looked, so a daylight film goes amber under lamps and CineStill 800T cool in daylight and blue at dusk. Worked
+  film looked, so Portra goes golden and a Polaroid amber under lamps, and CineStill 800T cool in daylight and blue at dusk. Worked
   out for each photo from the white balance your camera chose (Controls > White balance: Film, Film (full) or Camera).
 - **Film mode** (MENU > Film mode): load a roll of one film, 24 or 36 frames, and shoot it like film. The film, grain,
   base style and size are fixed for the roll, there is no review, and PLAY is off. When the roll is finished (or you
@@ -71,7 +71,7 @@ with 0.60, Fuji 400H with 0.61; resized for this page, no other editing. Photos:
 | ![Favourites](docs/screenshots/7-favourites.jpg)<br>MENU > Favourites: mark the looks you use | ![Controls](docs/screenshots/8-controls.jpg)<br>Controls: press Trash while shooting |
 | ![Film mode](docs/screenshots/9-film-mode.jpg)<br>MENU > Film mode: a roll of CineStill 800T, 14 of 36 frames | |
 
-*Drawn for 0.66 from the app's layout with its own film engine; the camera has no screenshot function, and its fonts may differ a little.*
+*Drawn for 0.67 from the app's layout with its own film engine; the camera has no screenshot function, and its fonts may differ a little.*
 
 ## Download
 Get `FilmDrawer-<version>.apk` and `SHA256SUMS.txt` from the [Releases](../../releases) page.

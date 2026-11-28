@@ -72,13 +72,14 @@ Check the download first: `SHA256SUMS.txt` lists the APK's checksum.
 - **Quick review**: Off (the default), 2 s or 4 s: each photo shown in its look just after you take it.
 - **White balance**: **Film** (the default since 0.65), **Film (full)** or **Camera** (the photo as your camera balanced it).
   Real film has a fixed balance: 3200 K for the tungsten films (CineStill 800T, Vision3 500T, Almost Dark), 5500 K for
-  CineStill 50D, Vision3 250D and the slide films. A daylight film goes amber under lamps, 800T goes blue at dusk and
+  the colour negatives, CineStill 50D, Vision3 250D, the slide films and the instant films. A daylight film goes amber under lamps, 800T goes blue at dusk and
   in daylight. **Film (full)** gives the whole cast, as on the film itself. **Film** gives what a lab scan of it looked
-  like: labs took most of the cast out of negatives (two thirds here), and little out of slides. It is worked out when
+  like: labs took most of the cast out of negatives (two thirds here), so Portra under lamps stays golden, and little
+  out of slides; instant film had no lab, so it keeps nearly all of it. It is worked out when
   converting, from the white balance your camera chose for each photo (with the camera on Auto white balance), so it
   also works for photos taken before you opened the app. The camera's own setting is never changed. Sony a7R II only
-  for now (other cameras keep their own white balance); the other looks keep the camera's (labs colour-correct
-  negative scans).
+  for now (other cameras keep their own white balance). Black and white, the Fuji simulations (camera modes), Kodak
+  2383, Eterna and the creative looks keep the camera's.
 - **What buttons do**.
 
 **Favourites** (MENU > Favourites): Left / Right for the group, Up / Down for the look, OK to mark or unmark it. Once
