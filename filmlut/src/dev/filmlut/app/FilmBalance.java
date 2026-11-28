@@ -33,7 +33,14 @@ final class FilmBalance {
      * The look's LUT for this photo with the film's balance: `filmK` (camera kelvin) and `share` of the cast a lab
      * scan removed (0 = all of the film's cast kept, "Film (full)"; 0.65 = a negative's lab scan).
      */
-    static Result apply(byte[] lut, File jpg, int filmK, double share) {
+    static Result apply(byte[] lut, File jpg, int filmK, double share) { return apply(lut, jpg, filmK, share, 0); }
+
+    /**
+     * The same with `redPush`: the red part of the cast put back is raised to the power (1 + redPush), so what is left
+     * reads amber rather than yellow through a look that turns warm tones yellow (0.68, Portra under lamps: "lemon"
+     * faces; outside review). It scales with the cast: nothing in daylight, most under a lamp.
+     */
+    static Result apply(byte[] lut, File jpg, int filmK, double share, double redPush) {
         if (filmK <= 0) return new Result(null, null);
         int[] lv;
         try { lv = levels(jpg); } catch (Throwable t) { lv = null; }
@@ -43,9 +50,10 @@ final class FilmBalance {
         double tFilm = filmK - SCALE_K;
         double mFinal = 1e6 / tFilm + share * (1e6 / tAwb - 1e6 / tFilm);       // mired: the lab's correction
         double tFinal = 1e6 / mFinal;
-        double[][] m = shift(tAwb, tFinal);
-        String note = String.format(java.util.Locale.US, "film balance: auto %.0f K -> %.0f K (film %d K, lab %.0f%%)",
-                tAwb + SCALE_K, tFinal + SCALE_K, filmK, share * 100);
+        double[][] m = shift(tAwb, tFinal, redPush);
+        String note = String.format(java.util.Locale.US, "film balance: auto %.0f K -> %.0f K (film %d K, lab %.0f%%%s)",
+                tAwb + SCALE_K, tFinal + SCALE_K, filmK, share * 100,
+                redPush != 0 ? String.format(java.util.Locale.US, ", red %+.0f%%", redPush * 100) : "");
         return new Result(fold(lut, m), note);
     }
 
@@ -151,7 +159,10 @@ final class FilmBalance {
     }
 
     /** Linear sRGB 3x3 taking a photo balanced for light `from` to one balanced for `to` (column vectors). */
-    static double[][] shift(double from, double to) {
+    static double[][] shift(double from, double to) { return shift(from, to, 0); }
+
+    /** The same, the red channel's change raised to the power (1 + redPush). */
+    static double[][] shift(double from, double to, double redPush) {
         double[][] camRgb = mul(XYZ2CAM_7RM2, SRGB2XYZ);
         for (int i = 0; i < 3; i++) {                            // rows normalised to 1, as LibRaw does
             double s = camRgb[i][0] + camRgb[i][1] + camRgb[i][2];
@@ -159,7 +170,8 @@ final class FilmBalance {
         }
         double[][] rgbCam = inv(camRgb);
         double[] a = mult(from), b = mult(to);
-        double[][] d = {{b[0] / a[0], 0, 0}, {0, 1, 0}, {0, 0, b[2] / a[2]}};
+        // redPush: half more red, half less blue taken out: the cast turns towards amber at about the same strength
+        double[][] d = {{Math.pow(b[0] / a[0], 1 + redPush / 2), 0, 0}, {0, 1, 0}, {0, 0, Math.pow(b[2] / a[2], 1 - redPush / 2)}};
         return mul(mul(rgbCam, d), camRgb);
     }
 

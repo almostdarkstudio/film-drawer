@@ -9,7 +9,7 @@ import java.io.InputStreamReader;
 import java.util.ArrayList;
 import java.util.List;
 
-/** The film looks bundled in assets/luts (looks.txt: id|TAG|Name|grain|halation|group|sharpness|white balance K). */
+/** The film looks bundled in assets/luts (looks.txt: id|TAG|Name|grain|halation|group|sharpness|white balance K:lab %:red push %). */
 public final class Looks {
     public static final class Look {
         public final String id, tag, name;
@@ -20,6 +20,7 @@ public final class Looks {
         public int sharpness;            // camera sharpness -3..3 while shooting this look (0 = Standard)
         public int wb;                   // the film's own balance in kelvin (Controls > White balance: Film); 0 = camera's
         public int wbShare;              // % of each frame's cast a lab scan took out (Film; Film (full) keeps it all)
+        public int wbRed;                // % push of the cast put back towards amber (FilmBalance redPush; Portra 100)
         private byte[] lut;
         private Look original;           // in Favourites: the look in its own group
 
@@ -31,6 +32,7 @@ public final class Looks {
             f.sharpness = sharpness;
             f.wb = wb;
             f.wbShare = wbShare;
+            f.wbRed = wbRed;
             f.original = this;
             return f;
         }
@@ -89,10 +91,11 @@ public final class Looks {
                 if (p.length > 6) {
                     try { lk.sharpness = Math.max(-3, Math.min(3, Integer.parseInt(p[6].trim()))); } catch (NumberFormatException ignored) {}
                 }
-                if (p.length > 7) {                              // "<kelvin>:<lab share %>"
+                if (p.length > 7) {                              // "<kelvin>:<lab share %>[:<red push %>]"
                     String[] k = p[7].trim().split(":");
                     lk.wb = kelvin(k[0]);
                     try { lk.wbShare = k.length > 1 ? Math.max(0, Math.min(100, Integer.parseInt(k[1].trim()))) : 65; } catch (NumberFormatException e) { lk.wbShare = 65; }
+                    try { lk.wbRed = k.length > 2 ? Math.max(0, Math.min(150, Integer.parseInt(k[2].trim()))) : 0; } catch (NumberFormatException e) { lk.wbRed = 0; }
                 }
                 all.add(lk);
             }

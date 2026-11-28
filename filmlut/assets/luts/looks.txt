@@ -1,6 +1,6 @@
-portra400|P40|Portra 400|35|0|Kodak negative;Kodak|0|5500:65
-portra160|P16|Portra 160|20|0|Kodak negative;Kodak|0|5500:65
-portra800|P80|Portra 800|60|0|Kodak negative;Kodak|0|5500:65
+portra400|P40|Portra 400|35|0|Kodak negative;Kodak|0|5500:65:60
+portra160|P16|Portra 160|20|0|Kodak negative;Kodak|0|5500:65:60
+portra800|P80|Portra 800|60|0|Kodak negative;Kodak|0|5500:65:60
 gold200|G20|Gold 200|35|0|Kodak negative;Kodak|0|5500:65
 ultramax|UMX|UltraMax 400|45|0|Kodak negative;Kodak|0|5500:65
 colorplus|CP2|ColorPlus 200|40|0|Kodak negative;Kodak|0|5500:65
@@ -15,8 +15,8 @@ eterna|ETR|Fujifilm Eterna|30|0|Cinema;Cine|0|0
 fuji400h|F4H|Fuji 400H|35|0|Fuji & Agfa negative;Fuji|0|5500:65
 pro160ns|16N|Fuji Pro 160NS|20|0|Fuji & Agfa negative;Fuji|0|5500:65
 reala100|R10|Reala 100|25|0|Fuji & Agfa negative;Fuji|0|5500:65
-superia400|S40|Superia 400|55|0|Fuji & Agfa negative;Fuji|0|5500:65
-superia1600|S16|Superia 1600|60|0|Fuji & Agfa negative;Fuji|0|5500:65
+superia400|S40|Superia 400|55|0|Fuji & Agfa negative;Fuji|0|5500:65:30
+superia1600|S16|Superia 1600|60|0|Fuji & Agfa negative;Fuji|0|5500:65:30
 fujic200|C20|Fujicolor C200|35|0|Fuji & Agfa negative;Fuji|0|5500:65
 vista200|AGV|Agfa Vista 200|35|0|Fuji & Agfa negative;Fuji|0|5500:65
 classicchrome|CCH|Classic Chrome|20|0|Fuji simulations;Sims|0|0

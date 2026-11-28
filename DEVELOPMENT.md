@@ -790,3 +790,14 @@ house frame (DSC02166) was the one that worked.
   system finished across the whole set."
 - `wb=5500:65` for the 14 colour negatives, `wb=5500:15` for Polaroid 669, SX-70 and FP-100C. B&W, the Fuji simulations,
   2383, Eterna and the creative looks keep the camera's. Only `looks.txt` changes (no look table).
+
+## 0.68: Portra's lamp-lit skin peach, not lemon
+- Outside review of 0.67: Portra faces under lamps read lemon, not peach; Superia too close to Portra; Gold's yellow right.
+- Measured on the indoor warm-skin frames (hue angle on the YCbCr chroma plane, orange skin ~125-140, yellow 171): the
+  shift itself is amber (skin 139, no look); Portra's table turns it to 148, Gold's to 145, Superia's leaves it at 141.
+- FilmBalance `redPush` (looks.txt field 8, third number, %): the red channel's change ^(1 + p/2), the blue's ^(1 - p/2):
+  the cast turns towards amber at about the same strength (a red-only push made it 45% stronger). Scales with the cast:
+  daylight frames move < 1 level on average.
+- Portra 1.0 went past amber (outside review: white top and the wall in the cat frame pink): 0.6, white top hue
+  148 -> 142, cheek 143 -> 140. Superia 0.3 (review: lemon gone, a little greener and cooler than Portra). Gold none.
+- `looks.txt` (Portra 160/400/800 `5500:65:60`, Superia 400/1600 `5500:65:30`), FilmBalance, Looks, JobQueue, MainActivity.

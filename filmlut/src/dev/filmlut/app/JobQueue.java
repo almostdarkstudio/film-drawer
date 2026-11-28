@@ -194,7 +194,7 @@ public final class JobQueue {
                         byte[] lut = looks.lut(job.look);
                         if (job.wbMode > 0 && job.look.wb > 0) {
                             // White balance: Film (0.64): the film's cast put back from what auto chose (FilmBalance)
-                            FilmBalance.Result fb = FilmBalance.apply(lut, job.in, job.look.wb, job.wbMode == 1 ? job.look.wbShare / 100.0 : 0);
+                            FilmBalance.Result fb = FilmBalance.apply(lut, job.in, job.look.wb, job.wbMode == 1 ? job.look.wbShare / 100.0 : 0, job.look.wbRed / 100.0);
                             if (fb.lut != null) lut = fb.lut;
                             wbNote = fb.note;
                         }
