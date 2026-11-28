@@ -801,3 +801,11 @@ house frame (DSC02166) was the one that worked.
 - Portra 1.0 went past amber (outside review: white top and the wall in the cat frame pink): 0.6, white top hue
   148 -> 142, cheek 143 -> 140. Superia 0.3 (review: lemon gone, a little greener and cooler than Portra). Gold none.
 - `looks.txt` (Portra 160/400/800 `5500:65:60`, Superia 400/1600 `5500:65:30`), FilmBalance, Looks, JobQueue, MainActivity.
+
+## 0.69: Fuji 400H under lamps
+- All 14 colour negatives measured on the indoor warm-skin frames (Film against Camera, each at its own setting): skin
+  hue after 129-142 for all but Gold (146, accepted as Gold's) and Fuji 400H (148, lemon: the shift turned to 151).
+- 400H red push 60 (as Portra): push direction 151 -> 138, skin 148 -> 145, white top 149 -> 141. Outside review: the
+  old column "sallow, almost yellow-green" (Fuji's green bias plus the lemon cast); now "pale, clean, slightly pink ...
+  400H's portrait look"; whites a touch pink but suit its pastels. Stocks leaning green need more of the push.
+- Only `looks.txt` changes (`fuji400h ... 5500:65:60`).

@@ -12,7 +12,7 @@ cs800t|C8T|CineStill 800T|50|80|Cinema;Cine|-1|3200:65
 cs50d|C5D|CineStill 50D|20|50|Cinema;Cine|-2|5500:65
 k2383|K23|Kodak 2383 Print|30|0|Cinema;Cine|0|0
 eterna|ETR|Fujifilm Eterna|30|0|Cinema;Cine|0|0
-fuji400h|F4H|Fuji 400H|35|0|Fuji & Agfa negative;Fuji|0|5500:65
+fuji400h|F4H|Fuji 400H|35|0|Fuji & Agfa negative;Fuji|0|5500:65:60
 pro160ns|16N|Fuji Pro 160NS|20|0|Fuji & Agfa negative;Fuji|0|5500:65
 reala100|R10|Reala 100|25|0|Fuji & Agfa negative;Fuji|0|5500:65
 superia400|S40|Superia 400|55|0|Fuji & Agfa negative;Fuji|0|5500:65:30
