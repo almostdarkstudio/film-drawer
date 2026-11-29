@@ -431,10 +431,10 @@ static inline void grain_cell2(unsigned int cx, unsigned int cy, int fy, unsigne
 #endif
 /* Black and white: bigger, clumpier grain (silver grain clumps; outside review: Tri-X "fine and even, like noise"). */
 #ifndef GR_CELLS_MONO
-#define GR_CELLS_MONO 1100
+#define GR_CELLS_MONO 1500
 #endif
 #ifndef GR_COARSE_MONO
-#define GR_COARSE_MONO 45
+#define GR_COARSE_MONO 0      /* 0.71: 0 (0.70: 45, added low-frequency mottle: "plasma or cloud noise" on flat light areas) */
 #endif
 #ifndef GR_CLUMP_MONO
 #define GR_CLUMP_MONO 620
@@ -458,16 +458,16 @@ static inline void grain_cell2(unsigned int cx, unsigned int cy, int fy, unsigne
  * and also sets how strong the grain is around it, so it gathers in patches instead of sitting evenly. The amplitude
  * per tone comes from grain_tables(): the shared grain by the pixel's luminance, each layer's own by its tone. */
 #ifndef GR_OCT_MONO
-#define GR_OCT_MONO 6           /* the second octave's cells, in tenths of the first's: coarser, the clumps */
+#define GR_OCT_MONO 13          /* the second octave's cells, in tenths of the first's (0.70: 6, coarser: soft clouds in flat light areas) */
 #endif
 #ifndef GR_W0_MONO
-#define GR_W0_MONO 385          /* first octave (1/256) */
+#define GR_W0_MONO 250          /* first octave (1/256) */
 #endif
 #ifndef GR_W1_MONO
-#define GR_W1_MONO 274          /* second octave (1/256) */
+#define GR_W1_MONO 178          /* second octave (1/256) */
 #endif
 #ifndef GR_CLUMP2_MONO
-#define GR_CLUMP2_MONO 380      /* clump modulation (was GR_CLUMP_MONO 620 on one octave) */
+#define GR_CLUMP2_MONO 200      /* clump modulation (0.69: GR_CLUMP_MONO 620 on one octave; 0.70: 380) */
 #endif
 
 /* Cubic B-spline weights (1/1024) for a position 0..255 between two cells: smooth, no plateaus, no creases. */

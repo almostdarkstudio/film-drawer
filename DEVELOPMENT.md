@@ -842,3 +842,20 @@ house frame (DSC02166) was the one that worked.
   at 0.45 / 0.55 / 0.65 / 0.80 / 1). 800T gtop 100, grain 65 -> 58 (white top 1.24 -> 1.44, Portra 800 1.48; sky
   2.33 -> 2.40); Superia 1600 gtop 60 (white top 1.32 -> 1.60); 400H gtop 80 (sky 1.30 -> 1.55, Portra 400 1.53).
   Test harness: FILMLUT_GRAINTOP.
+
+## 0.71: no clouds in black and white light areas
+- Outside review of 0.70 on full frames: Delta 3200's white letters and a white poster showed "large, soft, cloudy
+  mottling ... plasma or cloud noise at a much bigger scale than the grain" (also in 0.69); 800T's dusk sky "slightly
+  blotchy and coloured".
+- Measured on a flat board in the Delta frame (band-pass std; no grain / 0.70): 12-40 px 1.34 / 3.80, 40-120 px 1.23 /
+  2.45. Sources: the slow clump field added directly (GR_COARSE_MONO 45), the clump modulation, the coarser second
+  octave (0.6x cells) and a main grain (1100 cells, B-spline) whose energy sat in the 12-40 px band.
+- B&W: GR_COARSE_MONO 45 -> 0, clump 380 -> 200, second octave 0.6x -> 1.3x cells (finer), cells 1100 -> 1500,
+  weights 385/274 -> 250/178 (sky Delta 3.78, Tri-X 2.12, HP5 2.28; approved 3.94 / 2.19 / 2.37). Board: 12-40 px
+  3.80 -> 2.18, 40-120 px 2.45 -> 1.43 (grain's share of the large mottle down ~2/3). Colour byte-identical.
+- 800T dusk sky: the fine colour is the camera's (0.98 without grain, 1.01 with); 40-120 px only 0.84 (Delta was
+  2.45); a smaller colour clump layer (GR_COARSE 30 -> 10, clump 420 -> 300) moved it to 0.74 only: not changed.
+- Second look (review: T "blur-scale" 6.0 -> 4.1 by their measure, asked for one more cut): clump modulation 200 -> 100
+  or 0 and moving weight to the finer octave in light tones left the T at 3.54-3.57 (0.70 7.38, no grain 2.84): what
+  is left is the letter's own surface and the averaged grain. Not changed; the remaining lever is less Delta grain in
+  light tones (a strength choice against the real-scan curve), left for later.
