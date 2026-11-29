@@ -94,6 +94,8 @@ turn Film mode off. Once all its frames are converted the roll is developed ("De
 is in PLAY, in its own folder. **Rewind & develop** (OK twice) finishes a roll early. Turning Film mode off with frames on
 the roll asks whether to develop them now (OK) or keep the roll for later (Left / Right). A burst uses one frame per
 photo, as a motor drive does. The camera's own playback still shows its original JPEGs.
+Which film to load for the day ahead: see the [Film Guide](https://almostdarkstudio.com/film-guide/) and its
+[cheat sheet](https://almostdarkstudio.com/film-guide/cheat-sheet/).
 
 **Deleting a converted photo** (PLAY, then Trash): the app asks first, with Cancel chosen. Up, then OK, deletes it. Trash
 again, MENU, PLAY or a half-press cancels. Only the converted copy is deleted, and the app warns you if the original is

@@ -17,8 +17,9 @@ By Almost Dark Studio: https://almostdarkstudio.com
 > [tell us](../../issues/new/choose). Use at your own risk.
 
 **Read about it:** [The Phoblographer tried Film Drawer on an original a7](https://www.thephoblographer.com/2026/11/25/sony-a7-cinestill-800t-hack-film-drawer/)
-(25 November 2026, versions up to 0.52). Since then the grain works differently (0.55, and again in 0.59), the
-halation was rebuilt (0.60) and several looks have changed: see the [releases](../../releases).
+(25 November 2026, versions up to 0.52), and [the story behind it](https://almostdarkstudio.com/film-drawer-film-looks-on-an-old-sony/)
+on Almost Dark Studio. Since then the grain has been rebuilt (0.55, 0.59 and 0.70-0.72), the halation too (0.60), and
+several looks have changed: see the [releases](../../releases).
 
 ## What it does
 - 41 looks in 8 groups: Kodak negative, Cinema, Fuji & Agfa negative, Fuji simulations, Slide,
@@ -30,8 +31,8 @@ halation was rebuilt (0.60) and several looks have changed: see the [releases](.
   the background (about 20-40 s per photo at JPEG size M on an a7R II, CineStill 800T the longest). When it is done,
   "Developed" and the film's name show for a moment. A quick review of each photo in its look is in Controls (off by default).
 - **The film's own white balance** (Sony a7R II): each look of a film with a fixed balance shows it as a lab scan of that
-  film looked, so Portra goes golden and a Polaroid amber under lamps, and CineStill 800T cool in daylight and blue at dusk. Worked
-  out for each photo from the white balance your camera chose (Controls > White balance: Film, Film (full) or Camera).
+  film looked, so under lamps Gold goes golden, Portra amber with peach skin and a Polaroid deep amber, and CineStill 800T
+  goes cool in daylight and blue at dusk. Worked out for each photo from the white balance your camera chose (Controls > White balance: Film, Film (full) or Camera).
 - **Film mode** (MENU > Film mode): load a roll of one film, 24 or 36 frames, and shoot it like film. The film, grain,
   base style and size are fixed for the roll, there is no review, and PLAY is off. When the roll is finished (or you
   rewind it), it is developed and the whole roll comes back at once. You choose the film before you shoot, not after,
@@ -152,6 +153,10 @@ converting carry on next time).
 
 ## The looks
 In menu order (your favourites, if you mark any, come first). The app opens on Portra 400 the first time, then on the look you used last.
+
+**Not sure which to load?** The [Film Guide](https://almostdarkstudio.com/film-guide/) says which film suits which light and
+subject (sun, people, grey days, night, lamps, landscapes, street), with a guide to the most popular stocks and a
+[cheat sheet](https://almostdarkstudio.com/film-guide/cheat-sheet/) of all 41 on one page.
 
 | Group | Looks |
 |---|---|

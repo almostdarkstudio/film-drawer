@@ -13,3 +13,5 @@ pass.txt
 *.jpg
 !docs/screenshots/*.jpg
 !docs/examples/*.jpg
+.env
+.env.*
