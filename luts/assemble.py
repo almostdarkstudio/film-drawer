@@ -407,7 +407,7 @@ def main(luts, dest):
     sources = [(table(luts / "looks.txt"), luts / "out", "rt"), (table(luts / "emulsion-trial.txt"), luts / "out-emulsion", "ep"),
                (table(luts / "candidates-rt.txt"), luts / "out-cand", "rt"),
                (table(luts / "original.txt"), luts / "out-original", "own")]   # our own looks (MIT, like the app)
-    order, grain, strength, halation, group, sharp, wb = [], {}, {}, {}, {}, {}, {}
+    order, grain, strength, halation, group, sharp, wb, gtop = [], {}, {}, {}, {}, {}, {}, {}
     cur_group = ""
     for l in (luts / "app-looks.txt").read_text(encoding="utf-8").splitlines():
         if l.startswith("## "):
@@ -418,6 +418,7 @@ def main(luts, dest):
             group[l.split()[0]] = cur_group
             # named options (0.62): wb=<full>:<film>, kelvin for Controls > White balance: Film (full) and Film
             opts = dict(p.split("=", 1) for p in l.split() if "=" in p)
+            gtop[l.split()[0]] = opts.get("gtop", "0")        # 0.70: colour grain kept in light tones, 0..100
             wb[l.split()[0]] = opts.get("wb", "0")            # "<full>:<film>" kelvin
             parts = [p for p in l.split() if "=" not in p]
             order.append(parts[0])
@@ -458,7 +459,7 @@ def main(luts, dest):
             raw = raw[:5] + apply_tweaks(cube, tweaks[lid]).tobytes()
         (dest / f"{lid}.lut").write_bytes(raw)
         # looks.txt: id|TAG|Name|grain|halation|group|sharpness (camera sharpness -3..3 while shooting)|white balance K (0: camera)
-        lines.append(f"{lid}|{tag}|{name}|{grain[lid]}|{halation[lid]}|{group[lid]}|{sharp[lid]}|{wb[lid]}")
+        lines.append(f"{lid}|{tag}|{name}|{grain[lid]}|{halation[lid]}|{group[lid]}|{sharp[lid]}|{wb[lid]}|{gtop[lid]}")
         used.add(kind)
         if kind == "ep":
             ep_names.append(name)

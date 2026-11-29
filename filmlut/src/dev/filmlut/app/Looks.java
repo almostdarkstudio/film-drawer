@@ -9,7 +9,7 @@ import java.io.InputStreamReader;
 import java.util.ArrayList;
 import java.util.List;
 
-/** The film looks bundled in assets/luts (looks.txt: id|TAG|Name|grain|halation|group|sharpness|white balance K:lab %:red push %). */
+/** The film looks bundled in assets/luts (looks.txt: id|TAG|Name|grain|halation|group|sharpness|white balance K:lab %:red push %|grain top). */
 public final class Looks {
     public static final class Look {
         public final String id, tag, name;
@@ -20,6 +20,7 @@ public final class Looks {
         public int sharpness;            // camera sharpness -3..3 while shooting this look (0 = Standard)
         public int wb;                   // the film's own balance in kelvin (Controls > White balance: Film); 0 = camera's
         public int wbShare;              // % of each frame's cast a lab scan took out (Film; Film (full) keeps it all)
+        public int grainTop;             // colour grain kept in light tones, 0..100 (fast and pastel stocks; looks.txt field 9)
         public int wbRed;                // % push of the cast put back towards amber (FilmBalance redPush; Portra 100)
         private byte[] lut;
         private Look original;           // in Favourites: the look in its own group
@@ -33,6 +34,7 @@ public final class Looks {
             f.wb = wb;
             f.wbShare = wbShare;
             f.wbRed = wbRed;
+            f.grainTop = grainTop;
             f.original = this;
             return f;
         }
@@ -97,6 +99,7 @@ public final class Looks {
                     try { lk.wbShare = k.length > 1 ? Math.max(0, Math.min(100, Integer.parseInt(k[1].trim()))) : 65; } catch (NumberFormatException e) { lk.wbShare = 65; }
                     try { lk.wbRed = k.length > 2 ? Math.max(0, Math.min(150, Integer.parseInt(k[2].trim()))) : 0; } catch (NumberFormatException e) { lk.wbRed = 0; }
                 }
+                lk.grainTop = num(p, 8);                         // 0.70: colour grain kept in light tones
                 all.add(lk);
             }
         }

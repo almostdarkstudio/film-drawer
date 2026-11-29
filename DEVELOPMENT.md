@@ -809,3 +809,36 @@ house frame (DSC02166) was the one that worked.
   old column "sallow, almost yellow-green" (Fuji's green bias plus the lemon cast); now "pale, clean, slightly pink ...
   400H's portrait look"; whites a touch pink but suit its pastels. Stocks leaning green need more of the push.
 - Only `looks.txt` changes (`fuji400h ... 5500:65:60`).
+
+## 0.70: grain per photo, new black and white grain, and the speed ladder
+- Outside review of unscaled 800x800 crops (blue sky and a defocused white top, 14 stocks in speed order): colour and
+  structure 9/10 (grain almost all luminance, B&W clumped), speed ladder 6/10.
+- Measured (high-pass luminance on the sky): the colour speckle seen earlier is the camera's own chroma noise made more
+  saturated by vivid looks (Ektar sky 0.89 -> 1.44 with grain on or off), not the grain. On the white top (level
+  180-210) colour grain is faded out by design; B&W keeps it.
+- Grain seeds were fixed constants: every photo of a size had the same pattern (Delta 3200's bright specks would sit
+  in the same place every frame). Now XORed with an FNV-1a hash of the file name: the same photo converts the same
+  (checked byte-identical), two names correlate 0.15 (the shared photo content), strength unchanged (4.01 / 4.06).
+- Strengths: 800T 50 -> 65 (sky 2.00 -> 2.33; Portra 800 2.21), Superia 1600 60 -> 80 (2.60 -> 3.17; Superia 400
+  2.22, Delta 3200 3.94), HP5 45 -> 52 (2.15 -> 2.37; Tri-X 2.19).
+- Not changed: 400H (same grain as Portra 400 in the same tone; its pastel sky is brighter, 179 against 143, in the
+  highlight fade), 50D / Ektar (err lighter). Open: a per-look highlight fade (faster and pastel stocks keep a faint
+  texture in upper mids) and per-look grain size (HP5 softer than Tri-X).
+- Second review (speed ladder 6 -> 8/10): B&W grain "wormy" at 100% (HP5, Delta 3200: curls "like short curls of
+  thread"; it was there before, the same code since 0.59). Cause: one scale of value noise twice (two grids half a cell
+  apart), linear blends (faint diagonal creases), and the clump field multiplying it 0.4-1.6x. New `grain_row_mono`:
+  two octaves at different scales (the second 0.6x the cells: coarser), smoothstep blends, clump modulation 620 -> 380,
+  weights calibrated back to the approved strength (sky: Tri-X 2.19 -> 2.17, HP5 2.37 -> 2.34, Delta 3.94 -> 3.90).
+  A finer second octave (1.7x) removed the strands but read even and noise-like and lost Delta's clumps. Colour grain
+  is byte-identical. B&W conversion ~7% slower on the PC harness (Delta x3: 1747 -> 1878 ms).
+- 400H 35 -> 45 (second review: "still on the clean side").
+- Third review (9/9/8 pending): the smoothstep blend made each cell a small square plateau, "stair-stepped edges ...
+  a coarse pixel lattice". Now cubic B-spline over 4 x 4 cells (`bs_oct`, both octaves and the clump field): no
+  plateaus, no creases, no grid. The B-spline low-passes (grain twice the size, soft crescents at 700 cells), so cells
+  700 -> 1100 and weights recalibrated: sky Tri-X 2.17, HP5 2.34, Delta 3.89 (approved 2.19 / 2.37 / 3.94). B&W
+  conversion ~13% slower on the PC (Delta x3 1688 -> 1917 ms); colour byte-identical.
+- Per-look colour grain in light tones: `gtop=` in app-looks.txt -> looks.txt field 9 -> `Native.setGrainTop` ->
+  `filmlut_set_grain_top`, blending colour_weight towards a soft curve above t 0.45 (0.86 / 0.78 / 0.66 / 0.45 / 0.15
+  at 0.45 / 0.55 / 0.65 / 0.80 / 1). 800T gtop 100, grain 65 -> 58 (white top 1.24 -> 1.44, Portra 800 1.48; sky
+  2.33 -> 2.40); Superia 1600 gtop 60 (white top 1.32 -> 1.60); 400H gtop 80 (sky 1.30 -> 1.55, Portra 400 1.53).
+  Test harness: FILMLUT_GRAINTOP.

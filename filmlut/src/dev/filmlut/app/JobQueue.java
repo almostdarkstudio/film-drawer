@@ -191,6 +191,7 @@ public final class JobQueue {
                     else {
                         Native.setGrain(job.grain);
                         Native.setHalation(job.look.halation);
+                        Native.setGrainTop(job.look.grainTop);
                         byte[] lut = looks.lut(job.look);
                         if (job.wbMode > 0 && job.look.wb > 0) {
                             // White balance: Film (0.64): the film's cast put back from what auto chose (FilmBalance)

@@ -25,6 +25,9 @@ public final class Native {
     /** Film grain for the next conversion, 0 (off) .. 100. */
     public static native void setGrain(int strength);
 
+    /** Colour grain kept in light tones for the next conversion, 0 (default fade) .. 100 (soft): fast and pastel stocks. */
+    public static native void setGrainTop(int amount);
+
     /** Halation (CineStill glow around light sources) for the next conversion, 0 (off) .. 100. */
     public static native void setHalation(int strength);
 

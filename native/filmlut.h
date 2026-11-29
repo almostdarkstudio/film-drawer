@@ -60,6 +60,8 @@ void filmlut_set_scale(int eighths);
  * clumps rather than per-pixel noise. Deterministic per pixel position, so parallel and serial outputs
  * stay identical. */
 void filmlut_set_grain(int strength);
+/* Colour grain kept in the light tones, 0 (default fade) .. 100 (soft), for the next conversion (0.70). */
+void filmlut_set_grain_top(int amount);
 
 /* Halation (CineStill-style red-orange glow around bright highlights), 0 (off) .. 100.
  * Black and white looks get a white glow from their own bright areas instead, and colour infrared looks

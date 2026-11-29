@@ -285,6 +285,19 @@ static void markers_to_srgb(jpeg_saved_marker_ptr m)
 /* ---- film grain ------------------------------------------------------ */
 
 static int g_grain = 0;
+/* 0.70: each photo its own grain (outside review: Delta 3200's few bright specks would sit in the same place in every
+ * frame, like hot pixels). Up to 0.69 the seeds were fixed: every photo of a size had the same pattern. Now mixed with
+ * a hash of the photo's file name (filmlut_apply): the same photo converts the same, no two photos share a pattern. */
+static unsigned int g_seed = 0;
+
+static unsigned int name_seed(const char *path)
+{
+    const char *b = path, *p;
+    unsigned int h = 2166136261u;                                 /* FNV-1a of the file name */
+    for (p = path; *p; p++) if (*p == '/' || *p == '\\') b = p + 1;
+    for (p = b; *p; p++) { h ^= (unsigned char)*p; h *= 16777619u; }
+    return h;
+}
 
 #ifndef GR_MONO_SCALE
 #define GR_MONO_SCALE 345.0f   /* black and white looks' grain scale (colour: 240), see grain_tables */
@@ -336,12 +349,28 @@ static float mono_weight(float t)
 
 void filmlut_set_grain(int strength) { g_grain = strength < 0 ? 0 : strength > 100 ? 100 : strength; }
 
+/* 0.70: how much of the colour grain a look keeps in its light tones, 0 (colour_weight) .. 100 (soft_top_weight). Fast
+ * and pastel stocks: "a white top is in the upper midtones ... on 800-1600 film you'd still see a faint texture"
+ * (outside review, three rounds: 800T and Superia 1600 smooth there, 400H's bright pastel sky cleaner than Portra 400). */
+static int g_gtop = 0;
+void filmlut_set_grain_top(int amount) { g_gtop = amount < 0 ? 0 : amount > 100 ? 100 : amount; }
+
+static float soft_top_weight(float t)
+{
+    static const float px[5] = { 0.45f, 0.55f, 0.65f, 0.80f, 1 };
+    static const float pw[5] = { 0.86f, 0.78f, 0.66f, 0.45f, 0.15f };
+    return knots(px, pw, 5, t);
+}
+
 /* Strength x tone weight per output value and channel, for this look: tones are measured between what the look makes of
  * black and of white (its corners), per channel, so faded and capped looks get the same curve over their own range. */
+static void bspline_init(void);
+
 static void grain_tables(lut3d *l)
 {
     const unsigned char *lo = l->t, *hi = l->t + ((size_t)l->n * l->n * l->n - 1) * 3;
     int c, v;
+    bspline_init();
     for (c = 0; c < 3; c++) {
         int b = lo[c], wt = hi[c];
         if (wt - b < 96) { b = 0; wt = 255; }       /* not a usable range (an odd look): absolute tones */
@@ -349,6 +378,7 @@ static void grain_tables(lut3d *l)
             float t = (float)(v - b) / (float)(wt - b), w;
             t = t < 0 ? 0 : t > 1 ? 1 : t;
             w = l->ir ? ir_weight(t) : l->mono ? mono_weight(t) : colour_weight(t);
+            if (g_gtop && !l->ir && !l->mono && t > 0.45f) w += (soft_top_weight(t) - w) * (float)g_gtop / 100.0f;
             /* 0.59: colour 378 -> 240. The larger, clumped grain shows more at screen size than 0.58's at the same
              * strength: a stop heavier than an 800T scan, "pushed two stops" (outside review). 250 -> 240 after
              * 800T's lifted floor moved its tones up the curve (sky +5%). Black and white keeps 0.58's level, which
@@ -401,7 +431,7 @@ static inline void grain_cell2(unsigned int cx, unsigned int cy, int fy, unsigne
 #endif
 /* Black and white: bigger, clumpier grain (silver grain clumps; outside review: Tri-X "fine and even, like noise"). */
 #ifndef GR_CELLS_MONO
-#define GR_CELLS_MONO 700
+#define GR_CELLS_MONO 1100
 #endif
 #ifndef GR_COARSE_MONO
 #define GR_COARSE_MONO 45
@@ -427,9 +457,98 @@ static inline void grain_cell2(unsigned int cx, unsigned int cy, int fy, unsigne
  * 0.59: larger and softer (bigger cells, a third of the per-pixel noise), and clumped: a coarser grid adds slow mottle
  * and also sets how strong the grain is around it, so it gathers in patches instead of sitting evenly. The amplitude
  * per tone comes from grain_tables(): the shared grain by the pixel's luminance, each layer's own by its tone. */
+#ifndef GR_OCT_MONO
+#define GR_OCT_MONO 6           /* the second octave's cells, in tenths of the first's: coarser, the clumps */
+#endif
+#ifndef GR_W0_MONO
+#define GR_W0_MONO 385          /* first octave (1/256) */
+#endif
+#ifndef GR_W1_MONO
+#define GR_W1_MONO 274          /* second octave (1/256) */
+#endif
+#ifndef GR_CLUMP2_MONO
+#define GR_CLUMP2_MONO 380      /* clump modulation (was GR_CLUMP_MONO 620 on one octave) */
+#endif
+
+/* Cubic B-spline weights (1/1024) for a position 0..255 between two cells: smooth, no plateaus, no creases. */
+static int g_bsw[256][4];
+static int g_bsw_ready = 0;
+static void bspline_init(void)
+{
+    int i;
+    if (g_bsw_ready) return;
+    for (i = 0; i < 256; i++) {
+        double t = i / 256.0, t2 = t * t, t3 = t2 * t;
+        g_bsw[i][0] = (int)(1024 * (1 - t) * (1 - t) * (1 - t) / 6 + 0.5);
+        g_bsw[i][1] = (int)(1024 * (3 * t3 - 6 * t2 + 4) / 6 + 0.5);
+        g_bsw[i][2] = (int)(1024 * (-3 * t3 + 3 * t2 + 3 * t + 1) / 6 + 0.5);
+        g_bsw[i][3] = 1024 - g_bsw[i][0] - g_bsw[i][1] - g_bsw[i][2];
+    }
+    g_bsw_ready = 1;
+}
+
+/* One octave of B-spline value noise along a row: four column values (each already blended over four rows). */
+typedef struct { unsigned int pos, step, seed, c, cy; const int *wy; int col[4]; } bs_oct;
+
+static inline int bs_col(const bs_oct *o, unsigned int cx)
+{
+    return (o->wy[0] * tri_noise(cx, o->cy - 1, o->seed) + o->wy[1] * tri_noise(cx, o->cy, o->seed) +
+            o->wy[2] * tri_noise(cx, o->cy + 1, o->seed) + o->wy[3] * tri_noise(cx, o->cy + 2, o->seed)) >> 10;
+}
+
+static void bs_start(bs_oct *o, unsigned int y, unsigned int step, unsigned int ystep, unsigned int xoff, unsigned int yoff,
+                     unsigned int seed)
+{
+    unsigned int v = y * ystep + yoff;
+    int j;
+    o->pos = xoff; o->step = step; o->seed = seed; o->c = xoff >> 16;
+    o->cy = v >> 16; o->wy = g_bsw[(v >> 8) & 255];
+    for (j = 0; j < 4; j++) o->col[j] = bs_col(o, o->c - 1 + j);
+}
+
+static inline int bs_next(bs_oct *o)
+{
+    const int *w = g_bsw[(o->pos >> 8) & 255];
+    int n = (w[0] * o->col[0] + w[1] * o->col[1] + w[2] * o->col[2] + w[3] * o->col[3]) >> 10;
+    o->pos += o->step;
+    while (o->pos >> 16 != o->c) {
+        o->c++; o->col[0] = o->col[1]; o->col[1] = o->col[2]; o->col[2] = o->col[3]; o->col[3] = bs_col(o, o->c + 2);
+    }
+    return n;
+}
+
+/* 0.70, black and white: two octaves of value noise at different scales (the second coarser), cubic B-spline blended
+ * over 4 x 4 cells, with gentler clumping. Up to 0.69 B&W used the colour path: one scale twice (two grids half a cell
+ * apart), linear blends, and the clump field raising and lowering it 0.4-1.6x; at 100% HP5 and Delta 3200 showed curls
+ * and strands "like short curls of thread", and faint diagonal creases (outside review: "looks procedural ... real
+ * silver grain is irregular clumps with no direction"). A first 0.70 blended with smoothstep: the strands went, but
+ * each cell flattened into a small square plateau, "stair-stepped edges ... a coarse pixel lattice" (same review).
+ * The B-spline has neither. Colour is unchanged (byte-identical). */
+static void grain_row_mono(const lut3d *lut, unsigned char *px, unsigned int width, unsigned int height, unsigned int y)
+{
+    const int *tr = lut->gtab[0];
+    unsigned int x, size = width > height ? width : height;
+    unsigned int step = size > GR_CELLS_MONO * 3 / 2 ? (GR_CELLS_MONO << 16) / size : 43690;
+    unsigned int step1 = step * GR_OCT_MONO / 10, zstep = step * 2 / 5;
+    bs_oct o0, o1, oz;
+    bs_start(&o0, y, step, step, 0, 0, 0x5bd1e995u ^ g_seed);
+    bs_start(&o1, y, step1, step1, 0x3700u, 0x5300u, 0x27d4eb2fu ^ g_seed);
+    bs_start(&oz, y, zstep, zstep, 0x6000u, 0x6000u, 0x85ebca6bu ^ g_seed);
+    for (x = 0; x < width; x++, px += 3) {
+        int n0 = bs_next(&o0), n1 = bs_next(&o1), cl = bs_next(&oz), r;
+        int n = (n0 * GR_W0_MONO + n1 * GR_W1_MONO) >> 8;
+        n = (n * GR_LUMA + tri_noise(x, y, 0x165667b1u) * GR_FINE) >> 12;
+        n = (n * (1024 + (cl * GR_CLUMP2_MONO >> 16)) >> 10) + (cl * GR_COARSE_MONO >> 12);
+        n += (n * (n < 0 ? -n : n) >> 10) * GR_TAIL >> 8;
+        r = px[0] + ((n * tr[px[0]] + (1 << 20)) >> 21);
+        px[0] = px[1] = px[2] = (unsigned char)(r < 0 ? 0 : r > 255 ? 255 : r);
+    }
+}
+
 static void grain_row(const lut3d *lut, unsigned char *px, unsigned int width, unsigned int height, unsigned int y)
 {
-    const unsigned int s0 = 0x5bd1e995u, s1 = 0x27d4eb2fu, s2 = 0x3c6ef372u, s3 = 0x1b873593u, s4 = 0x85ebca6bu, half = 0x8000u;
+    const unsigned int s0 = 0x5bd1e995u ^ g_seed, s1 = 0x27d4eb2fu ^ g_seed, s2 = 0x3c6ef372u ^ g_seed,
+                       s3 = 0x1b873593u ^ g_seed, s4 = 0x85ebca6bu ^ g_seed, half = 0x8000u;
     const int *tr = lut->gtab[0], *tg = lut->gtab[1], *tb = lut->gtab[2], mono = lut->mono;
     const unsigned int cells = mono ? GR_CELLS_MONO : GR_CELLS;
     const int coarse = mono ? GR_COARSE_MONO : GR_COARSE, clump = mono ? GR_CLUMP_MONO : GR_CLUMP;
@@ -438,6 +557,7 @@ static void grain_row(const lut3d *lut, unsigned char *px, unsigned int width, u
     unsigned int y0, y1, y2, y3, y4;
     int f0, f1, f2, f3, f4, a0, b0, a1, b1, za, zb, ua = 0, ub = 0, va = 0, vb = 0, pa = 0, pb = 0, qa = 0, qb = 0;
     if (!g_grain) return;
+    if (mono) { grain_row_mono(lut, px, width, height, y); return; }
     step = size > cells * 3 / 2 ? (cells << 16) / size : 43690;   /* cells per pixel, 16.16; a cell is at least 1.5 pixels */
     wstep = step * GR_CW / 8;
     zstep = step * 2 / 5;
@@ -2121,6 +2241,7 @@ int filmlut_apply(const char *in_path, const char *out_path,
 {
     unsigned char *adobe = NULL;
     int rc;
+    g_seed = name_seed(in_path);
     if (filmlut_is_adobe(in_path) && !(adobe = filmlut_lut_adobe(lut_file, lut_len))) {
         snprintf(msg, msglen, "bad LUT file or out of memory");
         return 1;
