@@ -30,6 +30,10 @@ def aerochrome(r, g, b):
     # also caught shade-lit white fur and pale stripes, a little bluish: their IR was cut and they went vivid cyan,
     # "the biggest tell"; outside review. White things reflect IR strongly: they go white to pale pink.)
     sky = smoothstep(0.18, 0.42, (b - r) / (b + 0.04))
+    # 0.72: pale sky near the horizon (very bright, only faintly blue: b 0.98, ratio 0.17-0.28) passed as "white", IR-bright,
+    # and went magenta: "sky reflects very little infrared ... towards a pale blue or near-white, not magenta" (outside
+    # review, a winter garden). Very bright faint blues count as sky too; shaded whites (much darker) are not affected.
+    sky = np.maximum(sky, smoothstep(0.06, 0.16, (b - r) / (b + 0.04)) * smoothstep(0.72, 0.90, b))
     # Non-vegetation reflects infrared about as strongly as red light (skin, wood, warm light).
     base = np.maximum(lum, r) * (1.0 - 0.6 * sky)
     # Leaves: an extra term from how green a colour is, ADDED (graded, smaller on surfaces already bright), not a mask
@@ -56,6 +60,14 @@ def aerochrome(r, g, b):
     # Aerochrome: punchy, slightly crushed shadows, clean highlights.
     out = np.clip(out, 0, 1)
     out = out + 0.10 * np.sin(np.pi * (out - 0.5)) * 0.9
+    # 0.72: pinks "at the neon end; real Aerochrome scans are vivid but slightly softer" (same review): 28% less
+    # saturation where red leads (foliage pinks and crimsons), nothing elsewhere. Second look
+    # ("saturation actually went up slightly ... I'd still take 10% off"): 28% on the wider key below (grass saturation 0.726 -> 0.633, -13%).
+    # (Third look: keyed on red over blue as well, it missed most pinks, which carry a lot of blue: -2%, not visible.
+    # Red over green catches the pinks and crimsons; sky and water, blue-led, are left alone.)
+    pk = smoothstep(0.05, 0.25, out[..., 0] - out[..., 1]) * smoothstep(-0.05, 0.05, out[..., 0] - out[..., 2])
+    y = (0.30 * out[..., 0] + 0.59 * out[..., 1] + 0.11 * out[..., 2])[..., None]
+    out = y + (out - y) * (1.0 - 0.28 * pk)[..., None]
     return np.clip(out, 0, 1)
 
 

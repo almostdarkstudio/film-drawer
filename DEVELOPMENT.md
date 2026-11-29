@@ -859,3 +859,36 @@ house frame (DSC02166) was the one that worked.
   or 0 and moving weight to the finer octave in light tones left the T at 3.54-3.57 (0.70 7.38, no grain 2.84): what
   is left is the letter's own surface and the averaged grain. Not changed; the remaining lever is less Delta grain in
   light tones (a strength choice against the real-scan curve), left for later.
+
+## 0.72: colour grain in the new shape, and Superia 1600
+- Colour grain still had the 0.59 shape (one scale twice, linear blends, clump field 0.6-1.4x, slow layer added), the
+  ingredients behind the B&W worms, blocks and clouds; it showed as 800T's "patchy colour mottle" in a dusk sky.
+- Test shape (`grain_row_colour`): shared grain as B&W (two B-spline octaves, second 1.3x finer, 1900 cells, no slow
+  layer, clump 150/1024), each layer's own colour grain B-spline at GR_CW 3/8 of the cells. Calibrated on the sky patch
+  to the approved strengths and colour (shared weights 330/235, chroma 32): every colour stock within 2% (50D 1.23,
+  Ektar 1.47, E100 1.50, Portra 160 1.16, Gold 1.28, Portra 400 1.55, 400H 1.55, Superia 400 2.23, Portra 800 2.25,
+  800T 2.45, Superia 1600 3.20).
+- Outside review, blind A (0.71) / B (new) on 800T dusk, Portra 400 lamps, Superia 1600 night, full view and 100%:
+  B for all three ("smaller, lower-chroma grain is right across the set"; A's 1600 "coarse, coloured speckle, more like
+  a pushed phone image"; Portra "a wash"). Superia 400 vs 1600 in B at 100%: 1600 clearly coarser, no change.
+- Old colour path, grain_cell / grain_cell2 and the colour-only defines removed. B&W byte-identical to 0.71. Colour
+  conversion ~16% slower on the PC harness (Portra x3 2023 -> 2348 ms).
+- Review of Superia 400 vs 1600 in B: "neighbouring speeds rather than two stops apart" (their crop readings 4.0 /
+  4.7). On the fire-lit wall the wall's texture and camera noise alone read 3.7-4.0, so grain alone was ~1.4x. New
+  per-look grain size (`gsize=`, looks.txt field 10, `Native.setGrainSize`, harness FILMLUT_GRAINSIZE; cells / size,
+  colour grain x size^1.5 to keep its share). Superia 1600 grain 80 -> 100, gsize 120: grain alone 1.72x Superia
+  400's, colour 1.65x, colour/brightness 0.184 (400: 0.192). Other looks unchanged (size 100: byte-identical).
+- Review of 0.72 conversions made on the camera (winter garden, samples/cam072; 41 s Superia 400, 28-35 s Superia
+  1600, 36 s Aerochrome, 28 s Gold, 22 s Delta per photo):
+  - Aerochrome: a magenta band in the pale sky near the horizon (b 0.98, (b-r)/(b+.04) 0.17-0.28 missed the sky cut
+    and counted as IR-bright white). Very bright faint blues now count as sky (smoothstep 0.06-0.16 x b 0.72-0.90):
+    pale blue to near-white at the horizon. Pinks 12% less saturated (where red leads).
+  - Gold 200 "fairly neutral and cool": its table was neutral in daylight (mid grey R-B -1; the warmth under lamps
+    came from the film white balance). bal 7 / 2 / -7: R-B +13. The lavender bare branches are in the camera's JPEG.
+  - Superia 1600 punchier than 400 ("backwards"): slide -0.18, sat 0.83, lifted floor: saturation 0.272 (400: 0.338),
+    contrast 54.6 (58.2), grey 63 -> 57-69 (was 48-63). Grain kept.
+  - Delta 3200 skies clean: gtop now also for B&W (mono_soft_top_weight); Delta 100: a near-white sky 0.79 -> 1.92.
+    The garden frames' brightness difference is the camera's exposure (1/640 vs 1/320), not the look.
+  - Second look: Superia 1600, Aerochrome sky and Delta skies confirmed fixed. Gold "only partly better", still neutral
+    with cool grass: new `hilite` tweak (hi_r/g/b, x^3(1-x), peak at 3/4 of the range), Gold 9 / 6 / -12: light grey
+    191 -> (201, 194, 164). Aerochrome pinks: the key (red over green and blue) missed pinks, which carry blue ("-2%, not visible"); now red over green, 28%: grass saturation 0.726 -> 0.633.

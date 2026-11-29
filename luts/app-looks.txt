@@ -36,6 +36,12 @@
 # review: 800T and Superia 1600 smooth on the white top ("on 800-1600 film you'd still see a faint texture"), 400H still
 # clean in its bright pastel sky. 800T gtop 100 with grain 65 -> 58 (white top 1.24 -> 1.44, Portra 800 1.48; sky 2.33
 # -> 2.40), Superia 1600 gtop 60 (white top 1.32 -> 1.60), 400H gtop 80 (sky 1.30 -> 1.55, Portra 400 1.53).
+# gsize=<50-200> (0.72): grain size, % of the standard (looks.txt field 10). Superia 1600 vs 400 "like neighbouring
+# speeds rather than two stops apart" (outside review): 1600 grain 80 -> 100, gsize 120 (colour grain scales with size
+# to keep its share): on the fire-lit wall, grain alone 1.72x Superia 400's, colour 1.65x (the wall's own texture is
+# most of a plain reading there: totals 4.55 / 6.09).
+# 0.72: gtop also for black and white (mono_soft_top_weight): Delta 3200 100 (camera frames: "skies look clean ... Delta
+# should still show texture in bright areas"); a near-white sky (250) 0.79 -> 1.92.
 ## Kodak negative | Kodak
 portra400   35   65  wb=5500:65:60
 portra160   20   60  wb=5500:65:60
@@ -57,7 +63,7 @@ fuji400h    45  wb=5500:65:60  gtop=80
 pro160ns    20  wb=5500:65
 reala100    25  wb=5500:65
 superia400  55   70  wb=5500:65:30
-superia1600 80  wb=5500:65:30  gtop=60
+superia1600 100  wb=5500:65:30  gtop=60  gsize=120
 fujic200    35  wb=5500:65
 vista200    35  wb=5500:65
 ## Fuji simulations | Sims
@@ -81,7 +87,7 @@ aerochrome  35   100  50
 trix400     45
 hp5std      52
 tmax400     30
-delta3200   85
+delta3200   85  gtop=100
 acros100    25
 panf50      10
 infrared    35   100  50

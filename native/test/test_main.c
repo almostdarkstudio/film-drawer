@@ -58,6 +58,8 @@ int main(int argc, char **argv)
         if (o) filmlut_set_grain(atoi(o));
         o = getenv("FILMLUT_NOEXTRAS");
         if (o) filmlut_no_extras(atoi(o));
+        o = getenv("FILMLUT_GRAINSIZE");  /* % of the standard */
+        if (o) filmlut_set_grain_size(atoi(o));
         o = getenv("FILMLUT_GRAINTOP");   /* 0..100, colour grain kept in light tones */
         if (o) filmlut_set_grain_top(atoi(o));
         o = getenv("FILMLUT_HALATION");   /* 0..100 */

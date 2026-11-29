@@ -278,6 +278,18 @@ def balance(cube, bal_r=0.0, bal_g=0.0, bal_b=0.0):
     return np.clip(np.rint(out), 0, 255).astype(np.uint8)
 
 
+def hilite(cube, hi_r=0.0, hi_g=0.0, hi_b=0.0):
+    """A tint in the upper mids and highlights: adds hi_* levels at 3/4 of each channel's way from the look's black to its
+    white (x^3 (1-x), peak 0.75), nothing at black and white. 0.72, Gold 200: a winter-sun garden "still reads fairly
+    neutral" after a mid-tone warm balance; "pushing yellow into the highlights and upper midtones ... golden-cream"
+    (outside review)."""
+    c = cube.astype(np.float32)
+    blk, wht = c[0, 0, 0], c[-1, -1, -1]
+    x = np.clip((c - blk) / np.maximum(wht - blk, 1), 0, 1)
+    out = c + np.array([hi_r, hi_g, hi_b], np.float32) * (x ** 3 * (1 - x)) / 0.10546875
+    return np.clip(np.rint(out), 0, 255).astype(np.uint8)
+
+
 def shoulder(cube, shoulder=0.0, shoulder_from=0.55):
     """A longer highlight roll-off: lowers the tones above shoulder_from (of the look's own white, per channel) by up to
     shoulder * (white - x), easing in with a smoothstep, so white stays white and the top of the range is spread out
@@ -321,6 +333,9 @@ def apply_tweaks(cube, t):
     bk = {k: v for k, v in t.items() if k in ("bal_r", "bal_g", "bal_b")}
     if bk:
         cube = balance(cube, **bk)
+    hk = {k: v for k, v in t.items() if k in ("hi_r", "hi_g", "hi_b")}
+    if hk:
+        cube = hilite(cube, **hk)
     sk = {k: v for k, v in t.items() if k in ("shoulder", "shoulder_from")}
     if sk:
         cube = shoulder(cube, **sk)
@@ -407,7 +422,7 @@ def main(luts, dest):
     sources = [(table(luts / "looks.txt"), luts / "out", "rt"), (table(luts / "emulsion-trial.txt"), luts / "out-emulsion", "ep"),
                (table(luts / "candidates-rt.txt"), luts / "out-cand", "rt"),
                (table(luts / "original.txt"), luts / "out-original", "own")]   # our own looks (MIT, like the app)
-    order, grain, strength, halation, group, sharp, wb, gtop = [], {}, {}, {}, {}, {}, {}, {}
+    order, grain, strength, halation, group, sharp, wb, gtop, gsize = [], {}, {}, {}, {}, {}, {}, {}, {}
     cur_group = ""
     for l in (luts / "app-looks.txt").read_text(encoding="utf-8").splitlines():
         if l.startswith("## "):
@@ -418,6 +433,7 @@ def main(luts, dest):
             group[l.split()[0]] = cur_group
             # named options (0.62): wb=<full>:<film>, kelvin for Controls > White balance: Film (full) and Film
             opts = dict(p.split("=", 1) for p in l.split() if "=" in p)
+            gsize[l.split()[0]] = opts.get("gsize", "0")      # 0.72: grain size %, 0 = 100
             gtop[l.split()[0]] = opts.get("gtop", "0")        # 0.70: colour grain kept in light tones, 0..100
             wb[l.split()[0]] = opts.get("wb", "0")            # "<full>:<film>" kelvin
             parts = [p for p in l.split() if "=" not in p]
@@ -459,7 +475,7 @@ def main(luts, dest):
             raw = raw[:5] + apply_tweaks(cube, tweaks[lid]).tobytes()
         (dest / f"{lid}.lut").write_bytes(raw)
         # looks.txt: id|TAG|Name|grain|halation|group|sharpness (camera sharpness -3..3 while shooting)|white balance K (0: camera)
-        lines.append(f"{lid}|{tag}|{name}|{grain[lid]}|{halation[lid]}|{group[lid]}|{sharp[lid]}|{wb[lid]}|{gtop[lid]}")
+        lines.append(f"{lid}|{tag}|{name}|{grain[lid]}|{halation[lid]}|{group[lid]}|{sharp[lid]}|{wb[lid]}|{gtop[lid]}|{gsize[lid]}")
         used.add(kind)
         if kind == "ep":
             ep_names.append(name)

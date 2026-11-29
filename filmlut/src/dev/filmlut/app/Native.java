@@ -28,6 +28,9 @@ public final class Native {
     /** Colour grain kept in light tones for the next conversion, 0 (default fade) .. 100 (soft): fast and pastel stocks. */
     public static native void setGrainTop(int amount);
 
+    /** Grain size for the next conversion, % of the standard (50..200; 0 = 100). */
+    public static native void setGrainSize(int pct);
+
     /** Halation (CineStill glow around light sources) for the next conversion, 0 (off) .. 100. */
     public static native void setHalation(int strength);
 

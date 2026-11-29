@@ -355,6 +355,19 @@ void filmlut_set_grain(int strength) { g_grain = strength < 0 ? 0 : strength > 1
 static int g_gtop = 0;
 void filmlut_set_grain_top(int amount) { g_gtop = amount < 0 ? 0 : amount > 100 ? 100 : amount; }
 
+/* 0.72: grain size per look, % of the standard (larger = bigger grains). Superia 1600 against Superia 400: "the grains
+ * are visibly larger ... that's what really reads as fast film" (outside review). 0 = 100. */
+static int g_gsize = 100;
+void filmlut_set_grain_size(int pct) { g_gsize = pct <= 0 ? 100 : pct < 50 ? 50 : pct > 200 ? 200 : pct; }
+
+/* 0.72, black and white: Delta 3200's bright skies "should still show texture" (outside review of camera frames). */
+static float mono_soft_top_weight(float t)
+{
+    static const float px[4] = { 0.65f, 0.80f, 0.90f, 1 };
+    static const float pw[4] = { 1, 0.90f, 0.72f, 0.40f };
+    return knots(px, pw, 4, t);
+}
+
 static float soft_top_weight(float t)
 {
     static const float px[5] = { 0.45f, 0.55f, 0.65f, 0.80f, 1 };
@@ -379,6 +392,7 @@ static void grain_tables(lut3d *l)
             t = t < 0 ? 0 : t > 1 ? 1 : t;
             w = l->ir ? ir_weight(t) : l->mono ? mono_weight(t) : colour_weight(t);
             if (g_gtop && !l->ir && !l->mono && t > 0.45f) w += (soft_top_weight(t) - w) * (float)g_gtop / 100.0f;
+            if (g_gtop && l->mono && !l->ir && t > 0.65f) w += (mono_soft_top_weight(t) - w) * (float)g_gtop / 100.0f;
             /* 0.59: colour 378 -> 240. The larger, clumped grain shows more at screen size than 0.58's at the same
              * strength: a stop heavier than an 800T scan, "pushed two stops" (outside review). 250 -> 240 after
              * 800T's lifted floor moved its tones up the curve (sky +5%). Black and white keeps 0.58's level, which
@@ -396,57 +410,24 @@ static inline int tri_noise(unsigned int x, unsigned int y, unsigned int seed)
     return (int)(h & 0xFFFF) + (int)(h >> 16) - 65535;
 }
 
-static inline int grain_cell(unsigned int cx, unsigned int cy, int fy, unsigned int seed)
-{
-    return (tri_noise(cx, cy, seed) * (256 - fy) + tri_noise(cx, cy + 1, seed) * fy) >> 8;
-}
-
-/* Two independent values (-32768..32767) from one hash, for the colour of the grain. */
-static inline void grain_cell2(unsigned int cx, unsigned int cy, int fy, unsigned int seed, int *u, int *v)
-{
-    unsigned int h[2];
-    int k;
-    for (k = 0; k < 2; k++) {
-        h[k] = cx * 0x8da6b343u ^ (cy + k) * 0xd8163841u ^ seed;
-        h[k] ^= h[k] >> 13; h[k] *= 0x5bd1e995u; h[k] ^= h[k] >> 15;
-    }
-    *u = (((int)(h[0] & 0xFFFF) - 32768) * (256 - fy) + ((int)(h[1] & 0xFFFF) - 32768) * fy) >> 8;
-    *v = (((int)(h[0] >> 16) - 32768) * (256 - fy) + ((int)(h[1] >> 16) - 32768) * fy) >> 8;
-}
-
-#ifndef GR_CELLS
-#define GR_CELLS 920     /* grain cells along the long side (0.58: 1050) */
-#endif
 #ifndef GR_LUMA
 #define GR_LUMA 76       /* shared by the three layers (1/256) */
 #endif
 #ifndef GR_FINE
 #define GR_FINE 10       /* per pixel (0.58: 30, which read as even digital noise) */
 #endif
-#ifndef GR_COARSE
-#define GR_COARSE 30     /* clumps: a coarser grid, 2.5 cells, added */
-#endif
-#ifndef GR_CLUMP
-#define GR_CLUMP 420     /* ... and raising or lowering the grain around it (1/1024 at its peak) */
-#endif
-/* Black and white: bigger, clumpier grain (silver grain clumps; outside review: Tri-X "fine and even, like noise"). */
+/* Black and white grain size (cells along the long side). */
 #ifndef GR_CELLS_MONO
 #define GR_CELLS_MONO 1500
 #endif
 #ifndef GR_COARSE_MONO
 #define GR_COARSE_MONO 0      /* 0.71: 0 (0.70: 45, added low-frequency mottle: "plasma or cloud noise" on flat light areas) */
 #endif
-#ifndef GR_CLUMP_MONO
-#define GR_CLUMP_MONO 620
-#endif
 #ifndef GR_CW
 #define GR_CW 3         /* colour cells, in eighths of the shared ones */
 #endif
 #ifndef GR_TAIL
 #define GR_TAIL 70        /* 0.58: 160; with the clumps it made white specks */
-#endif
-#ifndef GR_CHROMA
-#define GR_CHROMA 50     /* own grain of each layer */
 #endif
 
 /* Adds grain to one row of RGB pixels at absolute row y (same noise wherever the row is processed).
@@ -528,7 +509,8 @@ static void grain_row_mono(const lut3d *lut, unsigned char *px, unsigned int wid
 {
     const int *tr = lut->gtab[0];
     unsigned int x, size = width > height ? width : height;
-    unsigned int step = size > GR_CELLS_MONO * 3 / 2 ? (GR_CELLS_MONO << 16) / size : 43690;
+    unsigned int cells = GR_CELLS_MONO * 100 / g_gsize;
+    unsigned int step = size > cells * 3 / 2 ? (cells << 16) / size : 43690;
     unsigned int step1 = step * GR_OCT_MONO / 10, zstep = step * 2 / 5;
     bs_oct o0, o1, oz;
     bs_start(&o0, y, step, step, 0, 0, 0x5bd1e995u ^ g_seed);
@@ -545,79 +527,67 @@ static void grain_row_mono(const lut3d *lut, unsigned char *px, unsigned int wid
     }
 }
 
+/* 0.72, colour: the black and white shape. Shared grain: two B-spline octaves (the second finer), no slow clump layer
+ * added, light clumping; each layer's own grain (colour): B-spline too. Up to 0.71 colour used one scale twice (two grids
+ * half a cell apart, linear blends), a clump field 0.6-1.4x and a slow layer added: at 100% "larger, blotchier clumps
+ * that read as mottling", 800T's dusk sky "patchy colour mottle", Superia 1600 "coarse, coloured speckle" (outside
+ * review, blind A / B on 800T, Portra 400, Superia 1600: this one, "smaller, lower-chroma grain is right across the
+ * set"). Calibrated to the approved strengths (sky patch within 2%) and colour amount. */
+#ifndef GR_CELLS_CBS
+#define GR_CELLS_CBS 1900
+#endif
+#ifndef GR_OCT_CBS
+#define GR_OCT_CBS 13
+#endif
+#ifndef GR_W0_CBS
+#define GR_W0_CBS 330
+#endif
+#ifndef GR_W1_CBS
+#define GR_W1_CBS 235
+#endif
+#ifndef GR_CLUMP_CBS
+#define GR_CLUMP_CBS 150
+#endif
+#ifndef GR_CHROMA_CBS
+#define GR_CHROMA_CBS 32
+#endif
+static void grain_row_colour(const lut3d *lut, unsigned char *px, unsigned int width, unsigned int height, unsigned int y)
+{
+    const int *tr = lut->gtab[0], *tg = lut->gtab[1], *tb = lut->gtab[2];
+    unsigned int x, size = width > height ? width : height;
+    unsigned int cells = GR_CELLS_CBS * 100 / g_gsize;
+    /* larger colour grains are smoother: their colour scaled by size^1.5 keeps it in proportion to the brightness grain */
+    int chroma = (int)(GR_CHROMA_CBS * (g_gsize / 100.0) * sqrt(g_gsize / 100.0) + 0.5);
+    unsigned int step = size > cells * 3 / 2 ? (cells << 16) / size : 43690;
+    unsigned int step1 = step * GR_OCT_CBS / 10, wstep = step * GR_CW / 8, zstep = step * 2 / 5;
+    bs_oct o0, o1, ou, ov, oz;
+    bs_start(&o0, y, step, step, 0, 0, 0x5bd1e995u ^ g_seed);
+    bs_start(&o1, y, step1, step1, 0x3700u, 0x5300u, 0x27d4eb2fu ^ g_seed);
+    bs_start(&ou, y, wstep, wstep, 0x2100u, 0x4400u, 0x3c6ef372u ^ g_seed);
+    bs_start(&ov, y, wstep, wstep, 0x9100u, 0xa400u, 0x1b873593u ^ g_seed);
+    bs_start(&oz, y, zstep, zstep, 0x6000u, 0x6000u, 0x85ebca6bu ^ g_seed);
+    for (x = 0; x < width; x++, px += 3) {
+        int n0 = bs_next(&o0), n1 = bs_next(&o1), cl = bs_next(&oz);
+        int cu = bs_next(&ou) * chroma >> 11, cv = bs_next(&ov) * chroma >> 11;
+        int n = (n0 * GR_W0_CBS + n1 * GR_W1_CBS) >> 8, ln, r, g, b;
+        n = (n * GR_LUMA + tri_noise(x, y, 0x165667b1u) * GR_FINE) >> 12;
+        n = n * (1024 + (cl * GR_CLUMP_CBS >> 16)) >> 10;
+        n += (n * (n < 0 ? -n : n) >> 10) * GR_TAIL >> 8;
+        ln = n * tg[(px[0] * 77 + px[1] * 150 + px[2] * 29) >> 8];
+        r = px[0] + ((ln + cu * tr[px[0]] + (1 << 20)) >> 21);
+        g = px[1] + ((ln - ((cu + cv) >> 1) * tg[px[1]] + (1 << 20)) >> 21);
+        b = px[2] + ((ln + cv * tb[px[2]] + (1 << 20)) >> 21);
+        px[0] = (unsigned char)(r < 0 ? 0 : r > 255 ? 255 : r);
+        px[1] = (unsigned char)(g < 0 ? 0 : g > 255 ? 255 : g);
+        px[2] = (unsigned char)(b < 0 ? 0 : b > 255 ? 255 : b);
+    }
+}
+
 static void grain_row(const lut3d *lut, unsigned char *px, unsigned int width, unsigned int height, unsigned int y)
 {
-    const unsigned int s0 = 0x5bd1e995u ^ g_seed, s1 = 0x27d4eb2fu ^ g_seed, s2 = 0x3c6ef372u ^ g_seed,
-                       s3 = 0x1b873593u ^ g_seed, s4 = 0x85ebca6bu ^ g_seed, half = 0x8000u;
-    const int *tr = lut->gtab[0], *tg = lut->gtab[1], *tb = lut->gtab[2], mono = lut->mono;
-    const unsigned int cells = mono ? GR_CELLS_MONO : GR_CELLS;
-    const int coarse = mono ? GR_COARSE_MONO : GR_COARSE, clump = mono ? GR_CLUMP_MONO : GR_CLUMP;
-    unsigned int x = 0, step, size = width > height ? width : height;
-    unsigned int v0, v1, v2, v3, v4, u = 0, w = 0, z = 0x6000u, wstep, zstep, c0 = 0, c1 = 0, c2 = 0, c3 = 0, c4 = 0;
-    unsigned int y0, y1, y2, y3, y4;
-    int f0, f1, f2, f3, f4, a0, b0, a1, b1, za, zb, ua = 0, ub = 0, va = 0, vb = 0, pa = 0, pb = 0, qa = 0, qb = 0;
     if (!g_grain) return;
-    if (mono) { grain_row_mono(lut, px, width, height, y); return; }
-    step = size > cells * 3 / 2 ? (cells << 16) / size : 43690;   /* cells per pixel, 16.16; a cell is at least 1.5 pixels */
-    wstep = step * GR_CW / 8;
-    zstep = step * 2 / 5;
-    v0 = y * step;
-    v1 = v0 + half;                                              /* the second grid, half a cell off both ways */
-    v2 = y * wstep;
-    v3 = v2 + half;
-    v4 = y * zstep + 0x6000u;
-    y0 = v0 >> 16; f0 = (v0 >> 8) & 255;
-    y1 = v1 >> 16; f1 = (v1 >> 8) & 255;
-    y2 = v2 >> 16; f2 = (v2 >> 8) & 255;
-    y3 = v3 >> 16; f3 = (v3 >> 8) & 255;
-    y4 = v4 >> 16; f4 = (v4 >> 8) & 255;
-    a0 = grain_cell(0, y0, f0, s0); b0 = grain_cell(1, y0, f0, s0);
-    a1 = grain_cell(0, y1, f1, s1); b1 = grain_cell(1, y1, f1, s1);
-    za = grain_cell(0, y4, f4, s4); zb = grain_cell(1, y4, f4, s4);
-    if (!mono) {
-        grain_cell2(0, y2, f2, s2, &ua, &va); grain_cell2(1, y2, f2, s2, &ub, &vb);
-        grain_cell2(0, y3, f3, s3, &pa, &qa); grain_cell2(1, y3, f3, s3, &pb, &qb);
-    }
-    while (x < width) {
-        /* The run of pixels to the next cell border of any grid. */
-        unsigned int e0 = ((c0 + 1) << 16) - u, e1 = ((c1 + 1) << 16) - (u + half), e = e0 < e1 ? e0 : e1, stop = u + e;
-        int d0 = b0 - a0, d1 = b1 - a1;
-        for (; x < width && u < stop; x++, px += 3, u += step) {
-            int n = a0 + a1 + ((d0 * (int)((u >> 8) & 255)) >> 8) + ((d1 * (int)(((u + half) >> 8) & 255)) >> 8);
-            int cl = za + (((zb - za) * (int)((z >> 8) & 255)) >> 8);          /* clump field, -65535..65535 */
-            n = (n * GR_LUMA + tri_noise(x, y, 0x165667b1u) * GR_FINE) >> 12;
-            n = (n * (1024 + (cl * clump >> 16)) >> 10) + (cl * coarse >> 12);   /* (in that order: no mean shift) */
-            n += (n * (n < 0 ? -n : n) >> 10) * GR_TAIL >> 8;     /* some grains stand out, as on film */
-            z += zstep;
-            if (z >> 16 != c4) { c4++; za = zb; zb = grain_cell(c4 + 1, y4, f4, s4); }
-            if (mono) {
-                int r = px[0] + ((n * tr[px[0]] + (1 << 20)) >> 21);
-                px[0] = px[1] = px[2] = (unsigned char)(r < 0 ? 0 : r > 255 ? 255 : r);
-            } else {
-                int fx = (w >> 8) & 255, fz = ((w + half) >> 8) & 255;
-                int cu = (ua + pa + (((ub - ua) * fx) >> 8) + (((pb - pa) * fz) >> 8)) * GR_CHROMA >> 12;
-                int cv = (va + qa + (((vb - va) * fx) >> 8) + (((qb - qa) * fz) >> 8)) * GR_CHROMA >> 12;
-                /* The shared grain follows the pixel's luminance; each layer's own grain follows that layer's tone.
-                 * (Both per layer turned the shared grain into red-cyan noise in pale skies: the red layer was
-                 * still in the mids there, green and blue in the highlights.) */
-                int ln = n * tg[(px[0] * 77 + px[1] * 150 + px[2] * 29) >> 8];
-                int r = px[0] + ((ln + cu * tr[px[0]] + (1 << 20)) >> 21);
-                int g = px[1] + ((ln - ((cu + cv) >> 1) * tg[px[1]] + (1 << 20)) >> 21);
-                int b = px[2] + ((ln + cv * tb[px[2]] + (1 << 20)) >> 21);
-                if ((r | g | b) & ~255) {
-                    r = r < 0 ? 0 : r > 255 ? 255 : r;
-                    g = g < 0 ? 0 : g > 255 ? 255 : g;
-                    b = b < 0 ? 0 : b > 255 ? 255 : b;
-                }
-                px[0] = (unsigned char)r; px[1] = (unsigned char)g; px[2] = (unsigned char)b;
-                w += wstep;
-                if (w >> 16 != c2) { c2++; ua = ub; va = vb; grain_cell2(c2 + 1, y2, f2, s2, &ub, &vb); }
-                if ((w + half) >> 16 != c3) { c3++; pa = pb; qa = qb; grain_cell2(c3 + 1, y3, f3, s3, &pb, &qb); }
-            }
-        }
-        if (u >> 16 != c0) { c0++; a0 = b0; b0 = grain_cell(c0 + 1, y0, f0, s0); }
-        if ((u + half) >> 16 != c1) { c1++; a1 = b1; b1 = grain_cell(c1 + 1, y1, f1, s1); }
-    }
+    if (lut->mono) grain_row_mono(lut, px, width, height, y);
+    else grain_row_colour(lut, px, width, height, y);
 }
 
 /* ---- embedded preview (MPF) ------------------------------------------ */

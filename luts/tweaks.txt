@@ -31,7 +31,11 @@ ekta100vs  warm=0.87  blue=1.40  leaf=1.15
 # 0.59: Gold 200 against the user's own lab scans (two rolls) and an outside review: shaded skin went red-magenta
 # (towards yellow-orange: skin_shift), shadows cool (a warm, slightly lifted floor), warm tones a touch flat (warm_sat,
 # kept small: the real scans were no more saturated in warm tones than this look). warm_tones runs last but for floor.
-gold200   skin_shift=7  warm_sat=1.05  floor_r=11  floor_g=3  floor_b=-8  floor_p=3
+# 0.72 (same review: a winter-sun garden "reads fairly neutral and cool ... has lost its warmth"): Gold's table was
+# nearly neutral in daylight (mid grey R-B -1); its warmth showed under lamps only. A golden bias in the mids: R-B +13.
+# Second look ("only partly better ... the grass is a cool green"; push yellow into highlights and upper mids,
+# golden-cream): hilite 9 / 6 / -12 (peak at 3/4): light grey 191 -> (201, 194, 164) (was 192, 188, 176).
+gold200   skin_shift=7  warm_sat=1.05  bal_r=7  bal_g=2  bal_b=-7  hi_r=9  hi_g=6  hi_b=-12  floor_r=11  floor_g=3  floor_b=-8  floor_p=3
 # 0.59: Vision3 500T against the user's own ECN-2 roll (36 frames, Noritsu) and an outside review: blacks were fully
 # crushed and cool (the scans keep lifted, slightly warm blacks: a floor kept to the blacks, floor_p 5, as p 3 paled the
 # skin); dusk skies dull (blue_sat; still less blue than CineStill); daylight skin a touch drained (warm_sat).
@@ -62,7 +66,10 @@ fujic200   green_hue=18  bal_r=-4  bal_g=0  bal_b=3  floor_r=4  floor_g=7  floor
 pro160ns   green_hue=18  green_sat=0.62  sat=0.80  skin_shift=-3  warm_sat=0.88  bal_r=-3  bal_g=0  bal_b=4  floor_r=14  floor_g=16  floor_b=19  floor_p=2.5
 # 0.59: Superia 1600: Fuji greens (green_hue 8; foliage 123 -> 129), and a little blue out of its already lifted cyan
 # shadows (floor_b -4): navy fabric read purple (outside review); now a green-cyan toe, Superia 1600's character.
-superia1600   green_hue=8  floor_r=1  floor_g=0  floor_b=-4  floor_p=3
+# 0.72 (outside review of camera frames: 1600 "higher contrast, yellower greens and more crushed shadows than the 400 ...
+# reads like the more vivid stock"; fast consumer film is muted and slightly flat): a softer curve (slide -0.18), 17%
+# less saturation, lifted shadows. Saturation 0.343 -> 0.272 (Superia 400 0.338), contrast 58.2 -> 54.6, grey 63 -> 57-69.
+superia1600   green_hue=8  slide=-0.18  sat=0.83  floor_r=6  floor_g=6  floor_b=3  floor_p=3
 # 0.59: Superia 400 (outside review: "reads as Superia 400 now"): Fuji greens, its green-cyan toe lifted into the lower
 # tones (crushed hedge and trousers get detail back), skin a touch cooler; grain 40 -> 55. Separate from Fuji C200.
 # 0.59: Fuji 400H after three outside reviews ("reads as 400H ... clearly lighter and mintier than your 160NS"): bright,

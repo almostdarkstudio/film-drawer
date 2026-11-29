@@ -62,6 +62,8 @@ void filmlut_set_scale(int eighths);
 void filmlut_set_grain(int strength);
 /* Colour grain kept in the light tones, 0 (default fade) .. 100 (soft), for the next conversion (0.70). */
 void filmlut_set_grain_top(int amount);
+/* Grain size, % of the standard (50..200; 0 = 100), for the next conversion (0.72). */
+void filmlut_set_grain_size(int pct);
 
 /* Halation (CineStill-style red-orange glow around bright highlights), 0 (off) .. 100.
  * Black and white looks get a white glow from their own bright areas instead, and colour infrared looks
