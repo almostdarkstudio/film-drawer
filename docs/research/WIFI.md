@@ -46,3 +46,15 @@ FILMDRAW\WIFI.TXT. It turns nothing on and sends nothing. That answers the first
 Probe 2 (needs the user's go-ahead: it switches the radio on): initialize a channel, setDirectEnabled(true),
 createGroup, log the group's name, passphrase and address, wait 60 s, removeGroup, setDirectEnabled(false). Needs
 CHANGE_WIFI_STATE (and INTERNET only once a page is served). No server yet.
+
+## Probe 2 result (30 Nov 2026)
+- initialize: a channel (OK). setDirectEnabled(true): onFailure 0 (ERROR). createGroup: onFailure 2 (BUSY).
+- No group at 8, 30, 55 s (groupFormed false); the phone saw no DIRECT- network. removeGroup: onFailure 2 (none);
+  setDirectEnabled(false): onSuccess. Left clean.
+- NetworkInterface listing: SocketException (no INTERNET permission; harmless).
+- Likely: the Wi-Fi radio itself was off (probe 1: WifiManager state 1, disabled), and Wi-Fi Direct needs it on; or the
+  camera's Airplane Mode. Sony's own apps may also switch Wi-Fi on through WifiSettingManager rather than directly.
+
+## Next
+Probe 3: WifiManager.setWifiEnabled(true), wait for WIFI_STATE_ENABLED (up to 15 s), then setDirectEnabled(true) and
+createGroup as before; at the end restore the radio to how it was. First check Airplane Mode is off on the camera.
