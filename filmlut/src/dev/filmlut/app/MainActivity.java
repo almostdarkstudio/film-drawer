@@ -2687,6 +2687,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
      */
     private void openSend() {
         sendOpen = true;
+        keepAwake();
         menuView.setTypeface(android.graphics.Typeface.DEFAULT);
         menuTextSize(18);
         renderSend(null, null, null, "Starting Wi-Fi...", 0);
@@ -2713,6 +2714,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
     private void closeSend() {
         sendOpen = false;
         WifiShare.stop();
+        keepAwake();
     }
 
     private void showAbout() {
@@ -3217,10 +3219,17 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
         });
     }
 
+    private volatile boolean convBusy;
+
     public void onBusyChanged(boolean busy) {
-        // Keep the camera awake while converting.
+        convBusy = busy;
+        keepAwake();
+    }
+
+    /** Keep the camera awake while converting, and (0.78 research) while Send to phone is open: it slept mid-transfer. */
+    private void keepAwake() {
         Intent intent = new Intent("com.android.server.DAConnectionManagerService.apo");
-        intent.putExtra("apo_info", busy ? "APO/NO" : "APO/NORMAL");
+        intent.putExtra("apo_info", convBusy || sendOpen ? "APO/NO" : "APO/NORMAL");
         sendBroadcast(intent);
     }
 }

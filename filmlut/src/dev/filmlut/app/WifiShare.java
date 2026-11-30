@@ -63,10 +63,12 @@ final class WifiShare {
             actionL = Class.forName("android.net.wifi.p2p.WifiP2pManager$ActionListener");
             channel = mgr.getClass().getMethod("initialize", Context.class, Looper.class, chanL)
                     .invoke(mgr, ctx, Looper.getMainLooper(), quiet(chanL));
+            // a group left by an earlier run (the camera slept, the app was closed) made the next start "busy": clear it
+            mgr.getClass().getMethod("removeGroup", chanC, actionL).invoke(mgr, channel, quiet(actionL));
             wm = (android.net.wifi.WifiManager) ctx.getSystemService(Context.WIFI_SERVICE);
             radioWasOn = wm != null && wm.isWifiEnabled();
             if (wm != null && !radioWasOn) wm.setWifiEnabled(true);
-            waitRadio(0);
+            ui.postDelayed(new Runnable() { public void run() { waitRadio(0); } }, 1000);
         } catch (Throwable e) {
             status("Could not start Wi-Fi: " + e.getClass().getSimpleName());
             Diag.trace("wifishare start " + e);
@@ -80,14 +82,14 @@ final class WifiShare {
             return;
         }
         try {
-            mgr.getClass().getMethod("setDirectEnabled", chanC, boolean.class, actionL).invoke(mgr, channel, true, quiet(actionL));
+            mgr.getClass().getMethod("setDirectEnabled", chanC, boolean.class, actionL).invoke(mgr, channel, true, reporting(actionL, "Wi-Fi Direct"));
         } catch (Throwable e) {
             Diag.trace("wifishare direct " + e);
         }
         status("Starting the camera's network...");
         ui.postDelayed(new Runnable() {
             public void run() {
-                try { mgr.getClass().getMethod("createGroup", chanC, actionL).invoke(mgr, channel, quiet(actionL)); }
+                try { mgr.getClass().getMethod("createGroup", chanC, actionL).invoke(mgr, channel, reporting(actionL, "the network")); }
                 catch (Throwable e) { Diag.trace("wifishare group " + e); }
                 pollGroup(0);
             }
@@ -162,7 +164,7 @@ final class WifiShare {
                         final Socket s = server.accept();
                         Thread h = new Thread(new Runnable() { public void run() { serve(s); } }, "filmlut-send");
                         h.setDaemon(true);
-                        h.setPriority(Thread.MIN_PRIORITY + 1);
+                        h.setPriority(Thread.NORM_PRIORITY);   // was near the lowest: behind conversions, slow
                         h.start();
                     } catch (Throwable e) {
                         if (running) Diag.trace("wifishare accept " + e);
@@ -185,6 +187,7 @@ final class WifiShare {
     private static void serve(Socket s) {
         try {
             s.setSoTimeout(15000);
+            try { s.setSendBufferSize(256 * 1024); s.setTcpNoDelay(true); } catch (Throwable ignored) {}
             InputStream in = s.getInputStream();
             StringBuilder line = new StringBuilder();
             int c;
@@ -239,7 +242,7 @@ final class WifiShare {
     /** The small preview the engine appends to each converted photo (MPF, at the end of the file); else the photo. */
     private static void preview(OutputStream out, File f) throws Exception {
         long len = f.length();
-        int tail = (int) Math.min(len, 400000);
+        int tail = (int) Math.min(len, 280000);   // the preview is ~60-250 KB at the end
         byte[] b = new byte[tail];
         RandomAccessFile r = new RandomAccessFile(f, "r");
         try { r.seek(len - tail); r.readFully(b); } finally { r.close(); }
@@ -257,7 +260,7 @@ final class WifiShare {
         head(out, "200 OK", "image/jpeg", f.length(), "Content-Disposition: inline; filename=\"" + f.getName() + "\"\r\n");
         FileInputStream in = new FileInputStream(f);
         try {
-            byte[] buf = new byte[65536];
+            byte[] buf = new byte[128 * 1024];
             int n;
             while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
         } finally {
@@ -289,6 +292,21 @@ final class WifiShare {
             Diag.trace("wifishare stop " + e);
         }
         if (wm != null && !radioWasOn) wm.setWifiEnabled(false);
+    }
+
+    /** A listener that shows a refusal on the screen (with the camera's reason: 0 error, 1 unsupported, 2 busy). */
+    private static Object reporting(Class<?> iface, final String what) {
+        return Proxy.newProxyInstance(iface.getClassLoader(), new Class<?>[] {iface}, new InvocationHandler() {
+            public Object invoke(Object p, Method m, Object[] a) {
+                if (m.getDeclaringClass() == Object.class) return m.getName().equals("hashCode") ? (Object) 0 : m.getName().equals("equals") ? (Object) (p == a[0]) : "listener";
+                Diag.trace("wifishare " + what + " " + m.getName() + (a != null && a.length > 0 ? " " + a[0] : ""));
+                if (m.getName().equals("onFailure") && a != null && a.length > 0) {
+                    int r = a[0] instanceof Integer ? (Integer) a[0] : -1;
+                    if (r != 2) status("The camera refused " + what + " (" + (r == 0 ? "error" : r == 1 ? "not supported" : "code " + r) + "). Trying on...");
+                }
+                return null;
+            }
+        });
     }
 
     private static Object quiet(Class<?> iface) {
