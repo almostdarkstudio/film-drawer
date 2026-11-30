@@ -17,6 +17,39 @@
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
+#include <fcntl.h>
+
+/* 0.77: write to the card now, not later. The camera keeps file and folder changes in memory for a while; an interruption
+ * then (the app closed by an install, the camera switched to USB or off) left a new day folder whose files came out
+ * empty or went missing (30 Nov). After making a folder, finishing a file and renaming it into place, they are flushed.
+ * Errors are ignored: a flush never fails a conversion. */
+static void sync_file(FILE *f)
+{
+#ifndef _WIN32
+    if (f && fflush(f) == 0) fsync(fileno(f));
+#else
+    if (f) fflush(f);
+#endif
+}
+
+static void sync_dir_of(const char *path, int up)
+{
+#ifndef _WIN32
+    char d[1024];
+    size_t n = strlen(path);
+    int fd, i;
+    if (n >= sizeof d) return;
+    memcpy(d, path, n + 1);
+    for (i = 0; i <= up; i++) {                       /* up = 0: the file's folder; 1: also its parent */
+        char *slash = strrchr(d, '/');
+        if (!slash || slash == d) return;
+        *slash = 0;
+        if ((fd = open(d, O_RDONLY)) >= 0) { fsync(fd); close(fd); }
+    }
+#else
+    (void)path; (void)up;
+#endif
+}
 
 #include "jpeglib.h"
 #include "jerror.h"
@@ -1631,6 +1664,7 @@ static void extras_append(const char *path)
         put32(m + 78, (unsigned long)(end - (seg + 4)));       /* from the TIFF header */
         ok = !fseek(f, seg, SEEK_SET) && fwrite(m, 1, MPF_LEN, f) == MPF_LEN;
     }
+    sync_file(f);                                      /* 0.77 */
     if (fclose(f)) ok = 0;
     if (!ok && truncate(path, end)) { /* the main picture is complete either way */ }
 }
@@ -1805,6 +1839,7 @@ finish:
     if (c_ok) jpeg_destroy_compress(&c);
     if (d_ok) jpeg_destroy_decompress(&d);
     fclose(fin);
+    sync_file(fout);                                   /* 0.77 */
     if (fclose(fout) != 0 && !p.failed) pipe_fail(&p, "write failed (card full?)", NULL);
 
     snprintf(g_stats, sizeof g_stats,
@@ -1819,7 +1854,7 @@ finish:
         extras_append(tmp_path);
         unlink(out_path);
         if (rename(tmp_path, out_path) != 0) { unlink(tmp_path); snprintf(msg, msglen, "rename failed"); rc = 3; }
-        else g_progress = 1000;
+        else { sync_dir_of(out_path, 0); g_progress = 1000; }   /* 0.77: the folder entry on the card */
     }
     halo_free(&p.halo);
     pthread_cond_destroy(&p.cv);
@@ -2231,6 +2266,7 @@ finish:
                 unsigned char eoi[2] = { 0xFF, 0xD9 };
                 if (fwrite(eoi, 1, 2, fout) != 2) ok = 0;
             }
+            sync_file(fout);                           /* 0.77 */
             if (fclose(fout) != 0) ok = 0;
             fout = NULL;
             t_write = tnow() - t_write;
@@ -2297,6 +2333,7 @@ static int apply_any(const char *in_path, const char *out_path,
     extras_free();
     g_prev_s = 0;
     g_prev_planned = !g_no_extras;
+    sync_dir_of(out_path, 1);                         /* 0.77: a day folder made when the photo was queued: on the card first */
     crop_probe(in_path, &g_xwin);                     /* 0.75: where the crop falls, for the preview and thumbnail */
     if (g_prev_planned) extras_start(in_path, &lut);
     rc = g_force_serial ? 4 : apply_parallel(in_path, tmp_path, &lut, quality, msg, msglen);
@@ -2309,6 +2346,7 @@ static int apply_any(const char *in_path, const char *out_path,
     extras_append(tmp_path);
     unlink(out_path);
     if (rename(tmp_path, out_path) != 0) { unlink(tmp_path); snprintf(msg, msglen, "rename failed"); return 3; }
+    sync_dir_of(out_path, 0);                          /* 0.77 */
     g_progress = 1000;
     return 0;
 }

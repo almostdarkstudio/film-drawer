@@ -1088,3 +1088,17 @@ house frame (DSC02166) was the one that worked.
   rounded corners under the top bar: all were 27 px low, centred). FrameMarks and Focus.BoxView lay out on the picture
   from y = 0; the red readout and battery sit in the middle of the strip (bottom margin 13). The top bar floats over the
   picture's top edge (shadow, no box).
+- Empty conversions, solved: the three photos (DSC02346-48, byte-identical to the card's) convert fully on the PC through
+  the same chain (the film balance matches the camera's log to the kelvin: 5050 -> 4192 K etc.), and reconverting them
+  on the camera failed again with "folder: 1 files [ALD02346.JPG=0]". The user deleted FILMDRAW61130 on the PC;
+  the app made it again and DSC02346 converted. So the folder's entries were damaged, most likely by an install
+  (18:13) closing the app while it wrote DSC02346's conversion into that new folder. Lesson: install only when no
+  conversion is running.
+
+## 0.77: written to the card straight away
+- Every empty or vanished conversion was in a brand-new day folder (27, 28, 30 Nov). The camera's file system keeps
+  file and folder changes in memory a while; an interruption then leaves the folder half-written. The engine now
+  flushes (fsync): the output's folder and its parent when a conversion starts (the folder was made at queue time),
+  the finished file before it is closed (also after the preview is appended), and the folder after the rename.
+  Errors ignored; a no-op on the PC test build. The pixels are unchanged. Not proven to be the cause: the user chose to
+  ship it rather than first reproduce the loss by switching the camera off right after "Developed".
