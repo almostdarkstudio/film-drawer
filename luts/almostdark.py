@@ -1,6 +1,7 @@
 """Almost Dark: a low-light "cine" look by Almost Dark Studio. Part of Film Drawer (MIT licence).
 
 Usage: python -I almostdark.py <vision500t.lut> <almostdark.lut>
+       python -I almostdark.py --grade <almostdark.lut> <out.lut>   (the 0.73 grade alone, on an already built LUT)
 
 Derived from the Vision3 500T look (EmulsionPresets by peva3, MIT). It is not an emulation of a stock.
 Vision3 500T's tones are kept (its shadows already fall to black like the photographer's own edits), with
@@ -8,7 +9,15 @@ Vision3 500T's tones are kept (its shadows already fall to black like the photog
   - brighter upper mids (lit surfaces stand out from the dark), shadows unchanged;
   - denser colour, warm hues most (lamplight on brick), easing off for already strong colours and, for
     warm hues, in brighter tones so skin does not go orange;
-  - near-neutral cream whites. No halation.
+  - near-neutral cream whites.
+Then (0.73) the grade: 500T is the ungraded negative, Almost Dark what it becomes graded for a film. Measured against
+the photographer's own edits of an ECN-2 roll (Italy, night frames: 41-67% of the frame below 25, median 20-38, lamplit
+stone saturation 0.38-0.65, blacks ~14 and neutral):
+  - punch: the low mids (L ~0.1-0.45) fall into the dark; the floor, faces and lights barely move;
+  - lamplight: warm lit surfaces much richer and toward gold, not orange; skin hues (below ~25 degrees) left out;
+  - neutral deep shadows (no colour wash, no teal);
+  - whites back toward neutral (cream read as Portra rather than cinema).
+And a mild halation (25, app-looks.txt): the edits show a thin warm rim and a soft amber bloom on lamps, not 800T's halo.
 """
 import sys
 
@@ -43,7 +52,40 @@ def almostdark(c):
     out = np.clip(out, 0, 1)
     fl = 7 / 255.
     L2 = (out @ W)[..., None]
-    return np.clip(out + (np.sqrt(L2 ** 2 + fl ** 2) - L2), 0, 1)
+    return grade(np.clip(out + (np.sqrt(L2 ** 2 + fl ** 2) - L2), 0, 1))
+
+
+def smoothstep(e0, e1, x):
+    t = np.clip((x - e0) / (e1 - e0), 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+def grade(c):
+    """0.73: the graded-for-film step (see the top). c: RGB 0..1, the look before it."""
+    L = (c @ W)[..., None]
+    fl = .05
+    x = np.clip((L - fl) / (1 - fl), 0, 1)
+    L2 = np.clip(L - .82 * x * (1 - x) ** 5, 0, 1)                  # low mids down, most at L ~0.2 (-14/255)
+    c = np.clip(c * np.where(L > 1e-4, L2 / np.maximum(L, 1e-4), 1), 0, 1)
+    L = (c @ W)[..., None]
+    mx, mn = c.max(-1), c.min(-1)
+    d = np.maximum(mx - mn, 1e-6)
+    r, g, b = c[..., 0], c[..., 1], c[..., 2]
+    h = np.where(mx == r, ((g - b) / d) % 6, np.where(mx == g, (b - r) / d + 2, (r - g) / d + 4)) * 60
+    sat = ((mx - mn) / np.maximum(mx, 1e-3))[..., None]
+    warm = (smoothstep(12, 34, h) * (1 - smoothstep(55, 88, h)))[..., None]     # orange to gold; skin hues mostly out
+    # lit surfaces, not near-whites (cream would turn yellow) nor the brightest tones; only clear colours (in pale
+    # ones the hue swings between neighbouring LUT entries, and the hue bands drew steps)
+    lit = smoothstep(.10, .30, L) * (1 - smoothstep(.80, .97, L)) * smoothstep(.06, .24, sat)
+    # richer lamplight, easing off for colours already strong, and never past the point where the weakest channel
+    # falls below 40% of where it was (clipping there drew steps between neighbouring LUT entries)
+    s = 1 + 1.5 * warm * lit * (1 - sat) ** 1.5
+    s_max = (L - .4 * mn[..., None]) / np.maximum(L - mn[..., None], 1e-4)
+    c = L + (c - L) * np.minimum(s, np.maximum(s_max, 1))
+    c = c * (1 + 2.0 * warm * lit * sat * np.array([-.02, .06, -.09]))          # toward gold
+    c = L + (c - L) * (1 - .6 * (1 - smoothstep(.03, .14, L)))                  # neutral deep shadows
+    c = c * (1 + smoothstep(.6, 1, L) ** 1.5 * np.array([.002, .008, .021]))    # whites toward neutral
+    return np.clip(c, 0, 1)
 
 
 def main(src, dst):
@@ -57,5 +99,18 @@ def main(src, dst):
     print(f"wrote {dst} (max grid step {step})")
 
 
+def grade_only(src, dst):
+    raw = open(src, "rb").read()
+    n = raw[4]
+    cube = np.frombuffer(raw[5:], np.uint8).reshape(n, n, n, 3).astype(np.float64) / 255
+    data = np.clip(np.rint(grade(cube) * 255), 0, 255).astype(np.uint8)
+    with open(dst, "wb") as f:
+        f.write(raw[:5] + data.tobytes())
+    print(f"wrote {dst}")
+
+
 if __name__ == "__main__":
-    main(*sys.argv[1:3])
+    if sys.argv[1] == "--grade":
+        grade_only(*sys.argv[2:4])
+    else:
+        main(*sys.argv[1:3])

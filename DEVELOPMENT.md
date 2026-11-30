@@ -892,3 +892,23 @@ house frame (DSC02166) was the one that worked.
   - Second look: Superia 1600, Aerochrome sky and Delta skies confirmed fixed. Gold "only partly better", still neutral
     with cool grass: new `hilite` tweak (hi_r/g/b, x^3(1-x), peak at 3/4 of the range), Gold 9 / 6 / -12: light grey
     191 -> (201, 194, 164). Aerochrome pinks: the key (red over green and blue) missed pinks, which carry blue ("-2%, not visible"); now red over green, 28%: grass saturation 0.726 -> 0.633.
+
+## 0.73: Almost Dark, graded
+- Brief (the user): Vision3 500T is the ungraded cinema negative, its strength the detail it holds; Almost Dark is what
+  it becomes graded for a film: the same detail where there is light, blacker blacks, more punch, high impact. Until
+  now it had only had 500T's fixes (0.59) and read as "the camera JPEG, richer": on four night frames its tones sat
+  within a few levels of the camera's, mid saturation +25-30%.
+- Reference: the user's own edits of an ECN-2 roll (Italy; private, not in the repo). Night frames: 41-67% of the
+  frame below 25, median 20-38, lamplit stone saturation 0.38-0.65 and gold (mid R-B +50..+100), blacks ~13-16 and
+  neutral (no teal). Lamps: a thin warm rim and a soft amber bloom, gone ~100 px out; not 800T's halo.
+- `grade()` in luts/almostdark.py, after the existing steps: low mids down (L - 0.82 x (1-x)^5, most at L ~0.2:
+  greys 35 -> 23, 69 -> 56, 105 -> 98, lights unchanged); warm lit surfaces (hue 12-88, clear colours only, not
+  near-whites) up to 2.5x chroma, easing for strong colours and never below 40% of the weakest channel (plain
+  clipping drew grid steps of 64), then toward gold; deep shadows 60% less colour; whites back toward neutral
+  (251, 249, 239) -> (251, 251, 244): the first try's cream read as Portra rather than cinema.
+- Halation 25 (was 0): visible as a soft amber bloom on lamps at night, nothing by day (the exposure gate).
+- On the winter night frames, film white balance on: below 25 24-46% -> 41-60%, median 28-44 -> 19-31, lamplit
+  saturation up to 0.41. Max grid step 20 -> 35 (the chroma gain; shipped looks go
+  to 90), no banding seen on lamplit stone at 100%.
+- The asset was made with `almostdark.py --grade` on the 0.72 asset (out-emulsion / out-original are not on this Mac);
+  a full rebuild runs the grade before the tweaks' floor instead of after it, a difference only in the deepest blacks.
