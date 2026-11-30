@@ -267,7 +267,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
         ui.removeCallbacks(modeDialSettled);
         s1Down = false;
         Diag.trace("pause");
-        if (sendOpen) closeSend();                         // 0.78 research: never leave the camera's network on
+        if (sendOpen) { closeSend(); sendDirect = false; }   // 0.78: never leave the camera's network on
         if (deleteFile != null) closeDelete();
         Diag.dumpTrace("left the app (pause)");
         closeCamera();
@@ -644,7 +644,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
         } else if (showConverted) {
             File p = photos.get(photoIndex);
             text = p.getParentFile().getName() + "/" + p.getName() + "  " + (photoIndex + 1) + "/" + photos.size()
-                    + (helpVisible ? "\nLeft/Right/Wheel: photo   Trash: delete   Fn: all photos   PLAY: shoot" : "");
+                    + (helpVisible ? "\nLeft/Right/Wheel: photo   Trash: delete   C1: send to phone   Fn: all photos   PLAY: shoot" : "");
         } else {
             File p = photos.get(photoIndex);
             File o = Photos.findOutput(p, look().tag);
@@ -2240,18 +2240,12 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
 
     private static final int M_LOOK = 0, M_GRAIN = 1, M_BASE = 2, M_SIZE = 3, M_FOCUS = 4, M_AREA = 5, M_POINT = 6, M_ISO = 7,
             M_DIALS = 8, M_WHEEL = 9, M_REVIEW = 10, M_CONVERTED = 11, M_HELP = 12, M_ABOUT = 13, M_EXIT = 14, M_CONTROLS = 15,
-            M_FAV = 16, M_FILM = 17, M_ROLL = 18, M_REWIND = 19, M_FILMON = 20, M_FILMLOOK = 21, M_WB = 22, M_BWF = 23, M_VF = 24, M_SEND = 25;
+            M_FAV = 16, M_FILM = 17, M_ROLL = 18, M_REWIND = 19, M_FILMON = 20, M_FILMLOOK = 21, M_WB = 22, M_BWF = 23, M_VF = 24;
     /** The menu, and the Controls and Film mode menus inside it. */
     // 0.75: the menu holds what changes how photos look (look, grain, B&W filter, white balance), Controls how the camera
     // works (focus, ISO, JPEG size, base style, dials): Controls had grown to 10 rows mixing both (the user agreed).
     private static final int[] MENU_MAIN = {M_LOOK, M_GRAIN, M_BWF, M_WB, M_FILM, M_CONTROLS, M_FAV, M_CONVERTED, M_ABOUT, M_EXIT};
     private int[] mainRows() {
-        if (Diag.verbose() && (roll == null || !roll.on())) {     // 0.78 research: Send to phone, DEBUG.TXT only
-            int[] r = new int[MENU_MAIN.length + 1];
-            int n = 0;
-            for (int i : MENU_MAIN) { if (i == M_ABOUT) r[n++] = M_SEND; r[n++] = i; }
-            return r;
-        }
         if (roll == null || !roll.on()) return MENU_MAIN;
         int[] r = new int[MENU_MAIN.length - 1];                  // Film mode: no All photos until it is off
         int n = 0;
@@ -2349,7 +2343,6 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
             case M_CONTROLS: return "Controls";
             case M_FAV: return "Favourites";
             case M_HELP: return "What buttons do";
-            case M_SEND: return "Send to phone";
             case M_ABOUT: return "About & licences";
             default: return "Exit application";
         }
@@ -2366,7 +2359,6 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
             case M_BASE: return BASE_NAMES[baseIndex];
             case M_SIZE: return sizeName();
             case M_CONTROLS: return "";
-            case M_SEND: return "";
             case M_FAV: return "";
             case M_FOCUS: return menuFocus;
             case M_AREA: return browsing ? "-" : focus.areaName();
@@ -2677,14 +2669,26 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
                 + "YOUR PHOTOS\n"
                 + "Left / Right:  photo     Wheel, Up / Down:  look\n"
                 + "OK:  convert     Trash:  before / after (converted: delete)\n"
-                + "Fn:  all photos / converted     PLAY:  shoot\n\n"
+                + "Fn:  all photos / converted     C1:  send to phone     PLAY:  shoot\n\n"
                 + "Any button: back");
     }
 
     /**
-     * 0.78 research (docs/research/WIFI.md): MENU > Send to phone. While this screen is open the camera runs its own
+     * 0.78: Send to phone (C1 in the gallery; docs/research/WIFI.md). While this screen is open the camera runs its own
      * Wi-Fi network and a read-only page of the converted photos (WifiShare). Any button stops it all and goes back.
      */
+    private boolean sendDirect;                    // opened from the gallery (C1): closing goes back to it
+
+    /** C1 in the gallery: the Send to phone screen on its own (no menu behind it). */
+    private void openSendDirect() {
+        hideCardNow();
+        menuOpen = true;
+        menuDirect = true;
+        sendDirect = true;
+        menuView.setVisibility(View.VISIBLE);
+        openSend();
+    }
+
     private void openSend() {
         sendOpen = true;
         keepAwake();
@@ -2699,7 +2703,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
     }
 
     private void renderSend(String ssid, String pass, String url, String state, int sent) {
-        StringBuilder sb = new StringBuilder("SEND TO PHONE  (test)\n\n");
+        StringBuilder sb = new StringBuilder("SEND TO PHONE\n\n");
         if (ssid == null) sb.append(state).append("\n\n");
         else {
             sb.append("1. On your phone, join this Wi-Fi:\n     ").append(ssid).append("\n     Password:  ").append(pass)
@@ -2822,9 +2826,6 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
             case M_CONTROLS:
                 openControls();
                 return;
-            case M_SEND:
-                openSend();
-                return;
             case M_FILM:
                 openFilmMenu();
                 return;
@@ -2878,7 +2879,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
 
     /** All keys while the menu is open (key-down). */
     private void menuKey(int sc) {
-        if (sendOpen) { closeSend(); renderMenu(); return; }      // any button: stop sending and back
+        if (sendOpen) { closeSend(); if (sendDirect) { sendDirect = false; closeMenu(); } else renderMenu(); return; }   // any button: stop and back
         if (aboutOpen) { renderMenu(); aboutOpen = false; return; }
         if (favOpen) { favouriteKey(sc); return; }
         int row = menuRows[menuSel];
@@ -3159,7 +3160,8 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
                 else if (camera != null && !filmLocked("Base style")) cycleBase();
                 return true;
             case K_C1:
-                if (!browsing && camera != null && !filmLocked("JPEG size")) cycleSize();
+                if (browsing && !listing) openSendDirect();      // 0.78: Send to phone, from the gallery
+                else if (!browsing && camera != null && !filmLocked("JPEG size")) cycleSize();
                 return true;
             case K_C2:
                 if (filmLocked("Grain")) return true;

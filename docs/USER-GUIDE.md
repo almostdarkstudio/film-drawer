@@ -99,6 +99,16 @@ Check the download first: `SHA256SUMS.txt` lists the APK's checksum.
   JPEG is never cropped, and photos converted later from All photos keep the whole frame.
 - **What buttons do**.
 
+**Send to phone** (C1 in your photos): the camera starts its own Wi-Fi network and a small web page of your converted
+photos, so you can save them on a phone without Sony's app (which cannot see them: they are outside DCIM).
+1. Press C1 while looking at your photos. The screen shows a network name, a password and an address.
+2. On the phone, join that Wi-Fi network. If the phone warns that it has no internet, choose to stay connected.
+3. Open the address shown on the camera in the phone's browser (it ends in `:8080`). Your converted photos are
+   there, newest first; tap one for the full photo, then save it (long-press, or share).
+4. Any button on the camera stops it and goes back. The camera stays awake while it is on.
+The page only shows the converted photos, never anything else on the card, and only while this screen is open. A
+full photo takes a few seconds.
+
 **Favourites** (MENU > Favourites): Left / Right for the group, Up / Down for the look, OK to mark or unmark it. Once
 you have marked one, Favourites is the first group, so Left / Right reaches it while shooting; after your last favourite
 the wheel carries on into Kodak. Each look also stays in its own group.
