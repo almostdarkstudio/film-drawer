@@ -73,16 +73,19 @@ def grade(c):
     r, g, b = c[..., 0], c[..., 1], c[..., 2]
     h = np.where(mx == r, ((g - b) / d) % 6, np.where(mx == g, (b - r) / d + 2, (r - g) / d + 4)) * 60
     sat = ((mx - mn) / np.maximum(mx, 1e-3))[..., None]
-    warm = (smoothstep(12, 34, h) * (1 - smoothstep(55, 88, h)))[..., None]     # orange to gold; skin hues mostly out
+    # orange to gold. Skin (hue ~6-34, most below 30) overlaps lamplit stone (~25-45): the boost starts higher, and
+    # the shift toward gold only from 30 (on skin it read yellow: daylight skin hue 26 -> 34, the user)
+    warm = (smoothstep(20, 38, h) * (1 - smoothstep(55, 88, h)))[..., None]
+    gold = (smoothstep(30, 42, h) * (1 - smoothstep(55, 88, h)))[..., None]
     # lit surfaces, not near-whites (cream would turn yellow) nor the brightest tones; only clear colours (in pale
     # ones the hue swings between neighbouring LUT entries, and the hue bands drew steps)
-    lit = smoothstep(.10, .30, L) * (1 - smoothstep(.80, .97, L)) * smoothstep(.06, .24, sat)
+    lit = smoothstep(.10, .30, L) * (1 - .7 * smoothstep(.45, .85, L)) * smoothstep(.06, .24, sat)  # less on bright (daylight) skin
     # richer lamplight, easing off for colours already strong, and never past the point where the weakest channel
     # falls below 40% of where it was (clipping there drew steps between neighbouring LUT entries)
     s = 1 + 1.5 * warm * lit * (1 - sat) ** 1.5
     s_max = (L - .4 * mn[..., None]) / np.maximum(L - mn[..., None], 1e-4)
     c = L + (c - L) * np.minimum(s, np.maximum(s_max, 1))
-    c = c * (1 + 2.0 * warm * lit * sat * np.array([-.02, .06, -.09]))          # toward gold
+    c = c * (1 + 2.0 * gold * lit * sat * np.array([-.02, .06, -.09]))          # toward gold
     c = L + (c - L) * (1 - .6 * (1 - smoothstep(.03, .14, L)))                  # neutral deep shadows
     c = c * (1 + smoothstep(.6, 1, L) ** 1.5 * np.array([.002, .008, .021]))    # whites toward neutral
     return np.clip(c, 0, 1)

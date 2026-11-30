@@ -912,3 +912,7 @@ house frame (DSC02166) was the one that worked.
   to 90), no banding seen on lamplit stone at 100%.
 - The asset was made with `almostdark.py --grade` on the 0.72 asset (out-emulsion / out-original are not on this Mac);
   a full rebuild runs the grade before the tweaks' floor instead of after it, a difference only in the deepest blacks.
+- Skin "quite yellow" (the user): the lamplight boost reached skin (hue ~6-34 overlaps lamplit stone ~25-45). Boost
+  now from hue 20-38, the shift toward gold only from 30-42, and 70% less on bright tones (daylight skin, L 0.45-0.85).
+  Sunlit skin (DSC09071) hue 34.4 -> 30.4 (camera 27.5), saturation 0.39 -> 0.31; lamplit saturation 0.36 -> 0.33.
+  Moving the bands further (24 / 34) changed skin by under 0.5 degrees: the rest is the look's base, a matter of taste.
