@@ -75,14 +75,14 @@ with 0.60, Fuji 400H with 0.61; resized for this page, no other editing. Photos:
 ## Screenshots
 | | |
 |---|---|
-| ![Shooting, with help](docs/screenshots/1-shoot.jpg)<br>Shooting (help shows for the first few starts) | ![Changing look](docs/screenshots/2-look-card.jpg)<br>Changing look: the card shows your last shot in it |
+| ![Shooting](docs/screenshots/1-shoot.jpg)<br>Shooting: the default viewfinder (corner marks, thirds, centre) and the exposure in red | ![Changing look](docs/screenshots/2-look-card.jpg)<br>Changing look: the card shows your last shot in it |
 | ![Menu](docs/screenshots/3-menu.jpg)<br>MENU | ![Browsing, Almost Dark](docs/screenshots/4-browse.jpg)<br>All photos: one converted with Almost Dark |
 | ![Quick review, Almost Dark](docs/screenshots/6-review.jpg)<br>Quick review: the shot you just took, in Almost Dark | ![Converted photos, Aerochrome](docs/screenshots/5-converted.jpg)<br>PLAY: your converted photos (Aerochrome) |
 | ![Favourites](docs/screenshots/7-favourites.jpg)<br>MENU > Favourites: mark the looks you use | ![Controls](docs/screenshots/8-controls.jpg)<br>Controls: press Trash while shooting |
 | ![Film mode](docs/screenshots/9-film-mode.jpg)<br>MENU > Film mode: a roll of CineStill 800T, 14 of 36 frames | ![Rangefinder viewfinder](docs/screenshots/10-rangefinder.jpg)<br>Viewfinder: Rangefinder 1.2x, the photo cropped to the lines |
 | ![Tri-X with a red filter](docs/screenshots/11-bw-filter.jpg)<br>Tri-X 400 through a red filter: the dot in the top bar | |
 
-*Drawn for 0.75 from the app's layout with its own film engine; the camera has no screenshot function, and its fonts may differ a little.*
+*Drawn for 0.76 from the app's layout with its own film engine; the camera has no screenshot function, and its fonts may differ a little.*
 
 ## Download
 Get `FilmDrawer-<version>.apk` and `SHA256SUMS.txt` from the [Releases](../../releases) page.

@@ -396,7 +396,7 @@ final class Focus {
         private RectF toScreen(Rect r) {
             float w = getWidth(), h = w / aspect;
             if (h > getHeight()) { h = getHeight(); w = h * aspect; }
-            float x0 = (getWidth() - w) / 2, y0 = (getHeight() - h) / 2;
+            float x0 = (getWidth() - w) / 2, y0 = 0;   // 0.76: the live picture starts at the top (FrameMarks)
             return new RectF(x0 + (r.left + 1000) / 2000f * w, y0 + (r.top + 1000) / 2000f * h,
                     x0 + (r.right + 1000) / 2000f * w, y0 + (r.bottom + 1000) / 2000f * h);
         }

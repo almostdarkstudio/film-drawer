@@ -111,6 +111,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
     /** Viewfinder: Frame lines: what is inside them is the converted photo (the centre 1/1.2: about a 40 mm frame on a 35 mm lens; 1.4 was "quite a big crop", the user). */
     static final int CROP_PCT = 120;
     private static final int LED_RED = 0xFFFF3424;
+    private static final int STRIP_MARGIN = 13;   // (53 px strip - 26 px label) / 2
     private FrameMarks frameMarks;
     private int bwFilter;                          // 0.75: Controls > B&W filter (BwFilter.NAMES), black and white looks
     private static final String WB_TEMP_KEY = "color-temperture-white-balance";   // Sony's spelling (PARAMS.TXT)
@@ -312,6 +313,10 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
         TextView t = label(gravity, size);
         t.setIncludeFontPadding(false);
         t.setPadding(10, 3, 10, 3);
+        // 0.76: no box: on the camera the live picture reaches under the bars, and a box hid part of the frame (the user).
+        // The text floats over the picture with a soft dark shadow, as a finder's readouts do.
+        t.setBackgroundColor(0x00000000);
+        t.setShadowLayer(3f, 0f, 1f, 0xFF000000);
         return t;
     }
 
@@ -351,10 +356,15 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
         // Super's LEDs (the user, of the rangefinder's: "I like how the red becomes quite stylised ... 'dating' the
         // interface is a nice touch"). The top bar stays white: the red is kept to exposure, as on those cameras.
         exposure = barLabel(Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, 17);
+        // 0.76: in the middle of the camera's black strip under the picture (53 px at 3:2), as a finder's readout
+        ((FrameLayout.LayoutParams) exposure.getLayoutParams()).bottomMargin = STRIP_MARGIN;
         exposure.setTextColor(LED_RED);
         exposure.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-        exposure.setBackgroundColor(0xFF000000);
+        // 0.76: no box: on the camera the live picture reaches under it, and the solid black hid the bottom of the frame
+        // (the user). The red stands on its own with a soft dark shadow, as a finder's LEDs float over the view.
+
         battery = barLabel(Gravity.BOTTOM | Gravity.RIGHT, 17);
+        ((FrameLayout.LayoutParams) battery.getLayoutParams()).bottomMargin = STRIP_MARGIN;
         battery.setSingleLine(true);
         battery.setVisibility(View.GONE);
 

@@ -30,9 +30,11 @@ final class FrameMarks extends View {
 
     @Override
     protected void onDraw(Canvas c) {
-        float w = getWidth(), h = w / box.aspect;
-        if (h > getHeight()) { h = getHeight(); w = h * box.aspect; }
-        float x0 = (getWidth() - w) / 2, y0 = (getHeight() - h) / 2;
+        // 0.76: the camera draws its live picture from the top of the screen (3:2: 640x427 of 640x480), with its black
+        // strip at the bottom only (the user, on the camera: frame lines "near the bottom", the rounded corners under the
+        // top bar, "a full-width strip" of black at the bottom). Centred, everything sat 27 px low.
+        float w = getWidth(), h = w / box.aspect, x0 = 0, y0 = 0;
+        if (h > getHeight()) { h = getHeight(); w = h * box.aspect; x0 = (getWidth() - w) / 2; }
         if (mode == 2) { frameLines(c, x0, y0, w, h); return; }
         float in = w * 0.07f, arm = w * 0.03f;     // 7% in from each edge, arms 3% of the width
         float l = x0 + in, r = x0 + w - in, t = y0 + in, b = y0 + h - in;

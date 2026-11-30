@@ -1068,3 +1068,23 @@ house frame (DSC02166) was the one that worked.
   a full write. Seen before only on the first conversion into a new day folder (DSC02277, 27 Nov; DSC02282, 28 Nov),
   fine on the second try. Since 0.58 the queue deletes a "0 byte" result and converts again: if the size only shows
   late, it deletes good files. Now it looks again (4 x 0.4 s) before that, and logs exists() and the folder's listing.
+
+## 0.76: the readout without a box
+- On the camera the live picture reaches under the bottom band this code took to be black: the red readout's solid black
+  box hid the bottom of the frame ("our new black bar at the bottom is actually covering part of the image", the user).
+  No box now; the red text with a soft dark shadow (setShadowLayer 3, 0, 1). The same explains the Rangefinder lines
+  sitting off: the overlays assume the picture centred in 640x480 at 3:2, which the camera does not do. Open.
+- Then every bar (top bar, readout, battery: barLabel) floats over the picture with the shadow, no box: the top bar's box
+  covered the picture as the readout's did. screens.py draws the picture filling the screen and the bars floating (its
+  earlier drawings mixed letterboxed and full pictures: "two still have a bottom bar and another has a new double bar at
+  the top", the user). Where the camera puts its 3:2 live picture on the 640x480 screen is still not known: the frame
+  marks and Rangefinder lines are placed as if it were centred.
+- Settled on the camera: the live picture fills the whole 640x480 screen. The Rangefinder's rounded corners (placed for a
+  3:2 picture letterboxed to 427 lines) showed under the top bar, not in the screen's corners (the user). FrameMarks now
+  lays out the marks and frame lines on the whole view. Focus.BoxView still maps focus areas onto a letterboxed 3:2
+  picture: to check on the camera (a box near the top or bottom edge would sit up to ~27 px off).
+- Corrected: the camera draws the live picture from the TOP of the screen (640x427 at 3:2) with a 53 px black strip at the
+  bottom only. The user: "a full-width strip" of black at the bottom; with that, every report fits (frame lines low,
+  rounded corners under the top bar: all were 27 px low, centred). FrameMarks and Focus.BoxView lay out on the picture
+  from y = 0; the red readout and battery sit in the middle of the strip (bottom margin 13). The top bar floats over the
+  picture's top edge (shadow, no box).
