@@ -873,6 +873,11 @@ static int halo_build(const char *path, halo_t *H, int strength, int use_preview
         A1 = 6.2832f * 3.0f * ((2 * r1 + 1) * (2 * r1 + 1) - 1) / 12.0f;
         A2 = 6.2832f * 3.0f * ((2 * r2 + 1) * (2 * r2 + 1) - 1) / 12.0f;
         A3 = 6.2832f * 3.0f * ((2 * r3 + 1) * (2 * r3 + 1) - 1) / 12.0f;
+        /* 0.73: and its light comes only from white-hot sources (lamps, clipped in every channel): near-white snow
+         * (L 0.75-0.85) counted as a source and laid a red-orange veil over whole snowfields, lilac on cool snow
+         * (review). Full-strength glows (50D, 800T) keep every near-white source. */
+        if (dmild < 1.0f)
+            for (i = 0; i < n; i++) m[i] *= dmild + (1.0f - dmild) * km[i];
         for (i = 0; i < n; i++) mid[i] = m[i] * (1.0f + HAL_HOT * day * km[i]);
         memcpy(t, mid, n * sizeof(float));
         memcpy(w, mid, n * sizeof(float));
@@ -2426,6 +2431,7 @@ int *filmlut_preview_abortable(const char *path, int max_w, int max_h, int *out_
 /* The highlight map depends only on the photo (not the look), so the last one is kept: scrolling
  * looks on the same photo costs only the cheap per-pixel blend. Preview thread only. */
 static char g_ph_path[1024];
+static int g_ph_bs;                 /* the strength the cached map was built at (100 or a mild one) */
 static halo_t g_ph;
 
 /* 0.59: the screen preview of a black and white or colour infrared look (the LUT is already applied) gets the bloom of
@@ -2476,18 +2482,22 @@ int filmlut_preview_halation(const char *path, int *argb, int w, int h, int stre
 {
     halo_t H;
     unsigned char *row;
-    int x, y;
+    int x, y, bs;
     lut3d l;
     if (strength <= 0 || w <= 0 || h <= 0) return 0;
     if (lut_file && filmlut_lut_init(&l, lut_file, lut_len) && (l.mono || l.irc))
         return preview_bloom(argb, w, h, strength, l.irc);
-    if (!g_ph.g || strcmp(g_ph_path, path) != 0) {
+    /* the map depends on the strength only below HAL_MILD_HI (a mild glow: lamps only, none by day): built at the
+     * look's strength there, at 100 above, and rebuilt when that changes */
+    bs = strength >= (int)HAL_MILD_HI ? 100 : strength;
+    if (!g_ph.g || strcmp(g_ph_path, path) != 0 || g_ph_bs != bs) {
         halo_free(&g_ph);
         memset(&g_ph, 0, sizeof g_ph);
         g_ph_path[0] = 0;
         if (strlen(path) >= sizeof g_ph_path) return 0;
-        if (!halo_build(path, &g_ph, 100, 1)) return 0;  /* from the embedded preview when present */
+        if (!halo_build(path, &g_ph, bs, 1)) return 0;   /* from the embedded preview when present */
         strcpy(g_ph_path, path);
+        g_ph_bs = bs;
     }
     halo_prepare(&g_ph, (unsigned)w);         /* kept with the map; redone only if the width changes */
     H = g_ph;

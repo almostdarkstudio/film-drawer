@@ -65,7 +65,9 @@ def grade(c):
     L = (c @ W)[..., None]
     fl = .05
     x = np.clip((L - fl) / (1 - fl), 0, 1)
-    L2 = np.clip(L - .82 * x * (1 - x) ** 5, 0, 1)                  # low mids down, most at L ~0.2 (-14/255)
+    # low mids down, most at L ~0.2 (-14/255); eased near the floor, so very dark frames keep their toe (review: an
+    # underexposed night frame went almost all black, hedge and branches lost)
+    L2 = np.clip(L - .82 * x * (1 - x) ** 5 * smoothstep(.04, .17, L), 0, 1)
     c = np.clip(c * np.where(L > 1e-4, L2 / np.maximum(L, 1e-4), 1), 0, 1)
     L = (c @ W)[..., None]
     mx, mn = c.max(-1), c.min(-1)

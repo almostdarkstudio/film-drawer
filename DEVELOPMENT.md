@@ -929,3 +929,16 @@ house frame (DSC02166) was the one that worked.
   - The bird table's sodium light "near-orange", "at the edge of the range": very saturated oranges (saturation
     0.45-0.75, hue from 12) also shift toward gold; warm-lit hue there 32 -> 35, the other night frames within 1.
   - Grid steps back to max 35.
+- Second review of v3:
+  - "Lilac in the snow highlights": not the grade (bluish snow in, the same out), the glow. Near-white snow (camera
+    L 0.75-0.85) counted as a halation source and laid a red-orange veil over the snowfields: brightest snow R-G
+    -3.5..-5.7 / B-G +13..+16 with no glow, +0.8..+3.0 / +8..+10 at 25. filmlut.c: a mild glow (below HAL_MILD_HI)
+    takes its light only from white-hot sources (clipped in every channel: lamps), m *= dmild + (1 - dmild) km.
+    Snow back to cool blue; glow kept on the street lamps (07787, 07789, 07801), none from lamplit walls or snow.
+    The preview's cached glow map was always built at 100: now at the look's strength below HAL_MILD_HI, rebuilt
+    when that changes (g_ph_bs). 50D and 800T byte-identical (day, night, snow).
+  - The toys' bloom by day: gone with the daylight change above (the reviewer saw the earlier set).
+  - DSC07805 (about 3 stops under, camera median 5.6) "almost all black": the pull crushed the toe. It now eases
+    near the floor (x smooth(0.04..0.17) of L): p90 18 -> 22, sky and roof edges back; grey 2/32 18 (was 15).
+    The hedge stays close to black: the look's soft floor (~12, the user's edits 13-16) against the camera's 2.
+    Night frames below 25: 44 / 38 / 57 / 21 / 40% (were 50 / 42 / 60 / 25 / 45).
