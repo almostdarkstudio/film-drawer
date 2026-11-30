@@ -30,3 +30,19 @@ that screen is open.
 ## Next step, if wanted
 A probe build (DEBUG.TXT only): look up the "wifi-direct" service and the Wi-Fi state and write what is there to
 FILMDRAW\WIFI.TXT. It turns nothing on and sends nothing. That answers the first unknown before any real work.
+
+## Probe result (a7R II, firmware 4.01, 30 Nov 2026)
+- Wi-Fi off (state 1, not connected); the probe changed nothing.
+- System services include `wifi`, `wifip2p` and `wifisetting` (68 services in all).
+- `getSystemService("wifip2p")` gives `com.sony.wifi.p2p.WifiP2pExtManager`: Android's Wi-Fi Direct manager
+  (WifiP2pManager API) on this 2.3-based system, plus Sony extras. Methods include `initialize`, `createGroup` (the
+  camera as group owner: its own network), `requestGroupInfo` (network name and passphrase), `requestConnectionInfo`
+  (its address), `removeGroup`, `setDirectEnabled`, `isDirectEnabled`, `setSsidPostfix`, `setDeviceName`.
+- `wifi-direct` (DirectManager) is not a service an app gets, though the class is there; WifiP2pExtManager is the way.
+- Present: com.sony.wifi.direct.DirectManager, com.sony.wifi.p2p.WifiP2pExtManager, android.app.WifiSettingManager,
+  com.sony.scalar.sysnetutil.ScalarWifiInfo.
+
+## Next
+Probe 2 (needs the user's go-ahead: it switches the radio on): initialize a channel, setDirectEnabled(true),
+createGroup, log the group's name, passphrase and address, wait 60 s, removeGroup, setDirectEnabled(false). Needs
+CHANGE_WIFI_STATE (and INTERNET only once a page is served). No server yet.
