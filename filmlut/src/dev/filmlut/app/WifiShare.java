@@ -192,6 +192,10 @@ final class WifiShare {
             StringBuilder line = new StringBuilder();
             int c;
             while ((c = in.read()) >= 0 && c != '\n' && line.length() < 300) if (c != '\r') line.append((char) c);
+            // the rest of the request (headers, to the blank line): closing with it unread reset the connection and
+            // the browser threw the answer away (a blank page once the send buffer was larger)
+            int run = 0, n = 0;
+            while (run < 2 && n < 16384 && (c = in.read()) >= 0) { n++; if (c == '\n') run++; else if (c != '\r') run = 0; }
             String[] p = line.toString().split(" ");
             OutputStream out = s.getOutputStream();
             if (p.length < 2 || !p[0].equals("GET")) { head(out, "405 Method Not Allowed", "text/plain", 0, null); return; }
@@ -210,6 +214,14 @@ final class WifiShare {
         } catch (Throwable e) {
             // a phone that gave up mid-photo: nothing to do
         } finally {
+            // a gentle close: our side done, let the browser read to the end, then close
+            try { s.getOutputStream().flush(); s.shutdownOutput(); } catch (Throwable ignored) {}
+            try {
+                s.setSoTimeout(2000);
+                InputStream rest = s.getInputStream();
+                byte[] b = new byte[1024];
+                while (rest.read(b) > 0) { }
+            } catch (Throwable ignored) {}
             try { s.close(); } catch (Throwable ignored) {}
         }
     }
