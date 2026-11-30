@@ -942,3 +942,8 @@ house frame (DSC02166) was the one that worked.
     near the floor (x smooth(0.04..0.17) of L): p90 18 -> 22, sky and roof edges back; grey 2/32 18 (was 15).
     The hedge stays close to black: the look's soft floor (~12, the user's edits 13-16) against the camera's 2.
     Night frames below 25: 44 / 38 / 57 / 21 / 40% (were 50 / 42 / 60 / 25 / 45).
+- Third review: the night look "distinctive enough that I'd recognise a set shot with it"; daylight "punchy colour film,
+  less of its own character", suggesting cooler shadows and less saturated greens. Greens: strong ones (hue 65-185,
+  saturation 0.35-0.70 up) 18% less chroma: sunlit foliage 0.71 -> 0.62 and 0.65 -> 0.57 (camera 0.82 / 0.73);
+  night frames change by under 0.05 levels on average. Shadows kept neutral: the user's edits have neutral blacks, and
+  the slate-blue night the review liked comes from the film white balance (3200 K), not the grade.

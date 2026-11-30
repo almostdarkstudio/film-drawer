@@ -92,6 +92,10 @@ def grade(c):
     c = L + (c - L) * np.minimum(s, np.maximum(s_max, 1))
     c = c * (1 + 2.0 * gold * lit * sat * np.array([-.02, .06, -.09]))          # toward gold
     c = L + (c - L) * (1 - .6 * (1 - smoothstep(.03, .14, L)))                  # neutral deep shadows
+    # Strong greens (sunlit foliage) a little quieter, so daylight keeps some of the night look's restraint (review:
+    # by day "punchy colour film ... slightly less saturated greens"); night greens are weak and barely move
+    gr = (smoothstep(65, 85, h) * (1 - smoothstep(160, 185, h)) * smoothstep(.35, .70, sat[..., 0]))[..., None]
+    c = L + (c - L) * (1 - .18 * gr)
     c = c * (1 + smoothstep(.6, 1, L) ** 1.5 * np.array([.002, .008, .021]))    # whites toward neutral
     # Bright skin in sun went pink-magenta (review: "a slightly hot, pink-magenta cast on the cheeks"; camera hue 22,
     # the look's base 2 to 338 in the brightest skin): pale warm colours in the lights get green back toward hue ~20
