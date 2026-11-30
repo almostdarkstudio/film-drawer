@@ -768,6 +768,8 @@ static void on_message_halo(j_common_ptr c) { (void)c; }
 #define HOT_EV_NONE 11.0f   /* ... lit interiors up to 8); from here it is daylight */
 #define DAY_WIDE 0.25f      /* in daylight: what is left of the wide part, */
 #define HAL_DAY 0.10f       /* ... and of the whole glow */
+#define HAL_MILD_LO 30.0f   /* halation strength below which no daylight trace is kept, */
+#define HAL_MILD_HI 45.0f   /* ... and from which all of it */
 #define HAL_LO 0.75f        /* luminance where a pixel starts to count as a source (yellow flame ~0.8), */
 #define HAL_HI 0.95f        /* ... and counts fully; orange-lit cloth (~0.7) does not */
 #define HAL_HOT 2.0f        /* white-hot cores (clipped in all channels) count 1 + this times */
@@ -859,6 +861,9 @@ static int halo_build(const char *path, halo_t *H, int strength, int use_preview
         mid = (float *)malloc(n * sizeof(float));
         tmp = (float *)malloc((size_t)(H->w > H->h ? H->w : H->h) * sizeof(float));
         if (!t || !w || !mid || !tmp) { free(t); free(w); free(mid); free(tmp); free(m); free(km); return 0; }
+        /* 0.73: a mild glow (Almost Dark, 25) is a night effect: none of the daylight trace below HAL_MILD_LO, all of it
+         * from HAL_MILD_HI (50D 50, 800T 80 unchanged). By day Almost Dark's 10% bled round white fur (review). */
+        float dmild = smooth01(HAL_MILD_LO, HAL_MILD_HI, (float)strength);
         if (photo_ev(path, &ev)) {             /* no EXIF: night */
             day = (HOT_EV_NONE - ev) / (HOT_EV_NONE - HOT_EV_FULL);
             day = day < 0 ? 0 : day > 1 ? 1 : day;
@@ -879,7 +884,7 @@ static int halo_build(const char *path, halo_t *H, int strength, int use_preview
             float g1 = HAL_C1 * (float)pow(t[i] > 0 ? A1 * t[i] : 0.0f, HAL_P);
             float g2 = HAL_C2 * (float)pow(mid[i] > 0 ? A2 * mid[i] : 0.0f, HAL_P);
             float g3 = HAL_C3 * (float)pow(w[i] > 0 ? A3 * w[i] : 0.0f, HAL_P) * (day + (1.0f - day) * DAY_WIDE);
-            float G = (g1 + g2 + g3) * (day + (1.0f - day) * HAL_DAY), g = 1.0f - (float)exp(-G);
+            float G = (g1 + g2 + g3) * (day + (1.0f - day) * HAL_DAY * dmild), g = 1.0f - (float)exp(-G);
             t[i] = G > 0 ? (g1 + 0.5f * g2) / G : 0;     /* colour: amber where the tight light dominates */
             w[i] = g * (1.0f - m[i]);                   /* not on the source cells themselves */
         }

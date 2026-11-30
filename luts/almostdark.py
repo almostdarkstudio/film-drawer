@@ -77,6 +77,9 @@ def grade(c):
     # the shift toward gold only from 30 (on skin it read yellow: daylight skin hue 26 -> 34, the user)
     warm = (smoothstep(20, 38, h) * (1 - smoothstep(55, 88, h)))[..., None]
     gold = (smoothstep(30, 42, h) * (1 - smoothstep(55, 88, h)))[..., None]
+    # very saturated oranges (sodium-lit branches) toward amber as well, so the night set sits together (review:
+    # the bird table "near-orange ... at the edge of the range"); skin is never this saturated, tail lights are redder
+    gold = np.maximum(gold, (smoothstep(.45, .75, sat[..., 0]) * smoothstep(12, 24, h) * (1 - smoothstep(55, 88, h)))[..., None])
     # lit surfaces, not near-whites (cream would turn yellow) nor the brightest tones; only clear colours (in pale
     # ones the hue swings between neighbouring LUT entries, and the hue bands drew steps)
     lit = smoothstep(.10, .30, L) * (1 - .7 * smoothstep(.45, .85, L)) * smoothstep(.06, .24, sat)  # less on bright (daylight) skin
@@ -88,6 +91,17 @@ def grade(c):
     c = c * (1 + 2.0 * gold * lit * sat * np.array([-.02, .06, -.09]))          # toward gold
     c = L + (c - L) * (1 - .6 * (1 - smoothstep(.03, .14, L)))                  # neutral deep shadows
     c = c * (1 + smoothstep(.6, 1, L) ** 1.5 * np.array([.002, .008, .021]))    # whites toward neutral
+    # Bright skin in sun went pink-magenta (review: "a slightly hot, pink-magenta cast on the cheeks"; camera hue 22,
+    # the look's base 2 to 338 in the brightest skin): pale warm colours in the lights get green back toward hue ~20
+    c = np.clip(c, 0, 1)
+    r, g, b = c[..., 0], c[..., 1], c[..., 2]
+    mx, mn = c.max(-1), c.min(-1)
+    s2 = (mx - mn) / np.maximum(mx, 1e-3)
+    L = c @ W
+    # (ramps wide against the 33-point grid: neighbours differ by ~0.03 per channel, a narrower ramp drew steps)
+    k = smoothstep(.35, .60, L) * (1 - smoothstep(.25, .50, s2)) * smoothstep(-.02, .10, r - np.maximum(g, b))
+    tgt = b + .36 * (r - b)
+    c[..., 1] = g + k * np.maximum(tgt - g, 0)
     return np.clip(c, 0, 1)
 
 
@@ -107,6 +121,7 @@ def grade_only(src, dst):
     n = raw[4]
     cube = np.frombuffer(raw[5:], np.uint8).reshape(n, n, n, 3).astype(np.float64) / 255
     data = np.clip(np.rint(grade(cube) * 255), 0, 255).astype(np.uint8)
+    assert data.shape == cube.shape
     with open(dst, "wb") as f:
         f.write(raw[:5] + data.tobytes())
     print(f"wrote {dst}")

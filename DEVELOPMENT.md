@@ -916,3 +916,16 @@ house frame (DSC02166) was the one that worked.
   now from hue 20-38, the shift toward gold only from 30-42, and 70% less on bright tones (daylight skin, L 0.45-0.85).
   Sunlit skin (DSC09071) hue 34.4 -> 30.4 (camera 27.5), saturation 0.39 -> 0.31; lamplit saturation 0.36 -> 0.33.
   Moving the bands further (24 / 34) changed skin by under 0.5 degrees: the rest is the look's base, a matter of taste.
+- Outside review of the skin fix: daylight skin "healthy peach", the night set "coherent ... finished". Three points:
+  - Sunlit faces "a slightly hot, pink-magenta cast on the cheeks and forehead": from the base (500T and the 0.31
+    steps), not the grade: camera skin hue 22-23 in every brightness band, the base 12 / 2 / 338 from mid to brightest
+    skin. A last grade step gives pale warm colours in the lights green back toward hue ~20 (L 0.35-0.60 up, saturation
+    under 0.25-0.50, red-led): 15.5 / 7.9 / 335 -> 19.9 / 14.6 / 344 (the last band is near-white, saturation 0.05).
+    Its ramps are wide against the grid: the first, narrow ones drew steps of 71.
+  - A soft white halo from the plush toys onto black tops: the 10% of the glow kept by day (HAL_DAY), on white fur.
+    filmlut.c: a mild glow is a night effect, the daylight trace scaled by smooth(30..45) of the strength
+    (HAL_MILD_LO / HI): Almost Dark (25) none by day, 50D (50) and 800T (80) byte-identical by day and night.
+    Pixels changed by more than 8 on DSC09076: 262k -> 12k.
+  - The bird table's sodium light "near-orange", "at the edge of the range": very saturated oranges (saturation
+    0.45-0.75, hue from 12) also shift toward gold; warm-lit hue there 32 -> 35, the other night frames within 1.
+  - Grid steps back to max 35.
