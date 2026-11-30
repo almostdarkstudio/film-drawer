@@ -21,13 +21,15 @@ import java.lang.reflect.Proxy;
 final class WifiProbe2 {
     private WifiProbe2() {}
 
-    private static final String PREF = "wifiProbe2Done74";
+    private static final String PREF = "wifiProbe3Done76";
     private static final long RUN_MS = 60000;
     private static Object mgr, channel;
     private static Class<?> actionL;
     private static Handler ui;
     private static File out;
     private static boolean stopped;
+    private static android.net.wifi.WifiManager wm;   // probe 3: the radio first
+    private static boolean radioWasOn;
 
     static void maybeRun(Context ctx, SharedPreferences prefs) {
         if (!Diag.verbose() || prefs.getBoolean(PREF, false)) return;
@@ -37,7 +39,7 @@ final class WifiProbe2 {
         try {
             out.getParentFile().mkdirs();
             FileWriter w = new FileWriter(out, false);
-            w.write(new java.util.Date() + "  Film Drawer Wi-Fi probe 2 (Wi-Fi Direct on for 60 s, then off)\n");
+            w.write(new java.util.Date() + "  Film Drawer Wi-Fi probe 3 (Wi-Fi radio on, then Wi-Fi Direct for 60 s, then all back)\n");
             w.close();
         } catch (Throwable ignored) {}
         try { start(ctx); } catch (Throwable e) { log("start failed: " + e); stop(); }
@@ -53,7 +55,29 @@ final class WifiProbe2 {
         channel = m.getMethod("initialize", Context.class, Looper.class, chanL)
                 .invoke(mgr, ctx, Looper.getMainLooper(), listener(chanL, "channel"));
         log("channel " + channel);
-        m.getMethod("setDirectEnabled", chanC, boolean.class, actionL).invoke(mgr, channel, true, listener(actionL, "setDirectEnabled(true)"));
+        // probe 3: Wi-Fi Direct was refused with the radio off (probe 2): switch the radio on first and wait for it
+        wm = (android.net.wifi.WifiManager) ctx.getSystemService(Context.WIFI_SERVICE);
+        radioWasOn = wm != null && wm.isWifiEnabled();
+        log("radio was " + (radioWasOn ? "on" : "off") + ", state " + (wm == null ? "?" : wm.getWifiState()));
+        if (wm != null && !radioWasOn) log("setWifiEnabled(true): " + wm.setWifiEnabled(true));
+        waitRadio(0);
+    }
+
+    /** Polls the radio every 0.5 s, up to 15 s, then starts Wi-Fi Direct either way (logging how far the radio got). */
+    private static void waitRadio(final int tries) {
+        if (stopped) return;
+        int st = wm == null ? -1 : wm.getWifiState();
+        if (st != android.net.wifi.WifiManager.WIFI_STATE_ENABLED && tries < 30) {
+            ui.postDelayed(new Runnable() { public void run() { waitRadio(tries + 1); } }, 500);
+            return;
+        }
+        log("radio state " + st + " after " + tries * 500 + " ms" + (st == android.net.wifi.WifiManager.WIFI_STATE_ENABLED ? " (on)" : " (NOT on)"));
+        try {
+            Class<?> chanC = Class.forName("android.net.wifi.p2p.WifiP2pManager$Channel");
+            mgr.getClass().getMethod("setDirectEnabled", chanC, boolean.class, actionL).invoke(mgr, channel, true, listener(actionL, "setDirectEnabled(true)"));
+        } catch (Throwable e) {
+            log("setDirectEnabled: " + e);
+        }
         ui.postDelayed(new Runnable() { public void run() { step("createGroup"); } }, 3000);
         ui.postDelayed(new Runnable() { public void run() { info("after 8 s"); } }, 8000);
         ui.postDelayed(new Runnable() { public void run() { info("after 30 s"); } }, 30000);
@@ -108,6 +132,7 @@ final class WifiProbe2 {
             mgr.getClass().getMethod("removeGroup", chanC, actionL).invoke(mgr, channel, listener(actionL, "removeGroup"));
             mgr.getClass().getMethod("setDirectEnabled", chanC, boolean.class, actionL).invoke(mgr, channel, false, listener(actionL, "setDirectEnabled(false)"));
             log("stop requested");
+            if (wm != null && !radioWasOn) log("setWifiEnabled(false), as it was: " + wm.setWifiEnabled(false));
         } catch (Throwable e) {
             log("stop: " + e);
         }
