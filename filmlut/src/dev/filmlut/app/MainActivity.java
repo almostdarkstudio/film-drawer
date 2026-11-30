@@ -106,6 +106,13 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
      *  keep the camera's. Opt-in: every look was tuned on auto-white-balance photos. */
     private static final String[] WB_NAMES = {"Camera", "Film", "Film (full)"};
     private int wbMode;
+    private int viewfinder;                        // 0.75: Controls > Viewfinder: 0 Clean, 1 Corner marks (default), 2 Rangefinder (crop)
+    private static final String[] VF_NAMES = {"Clean", "Corner marks", "Rangefinder 1.2x"};
+    /** Viewfinder: Frame lines: what is inside them is the converted photo (the centre 1/1.2: about a 40 mm frame on a 35 mm lens; 1.4 was "quite a big crop", the user). */
+    static final int CROP_PCT = 120;
+    private static final int LED_RED = 0xFFFF3424;
+    private FrameMarks frameMarks;
+    private int bwFilter;                          // 0.75: Controls > B&W filter (BwFilter.NAMES), black and white looks
     private static final String WB_TEMP_KEY = "color-temperture-white-balance";   // Sony's spelling (PARAMS.TXT)
 
     private final Handler ui = new Handler();
@@ -193,6 +200,10 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
         // 0.65: Film is the default (closest to film; outside review of 0.64). Saved as "wbMode2", so everyone starts on Film
         // once (0.62-0.64 saved "wbMode", default Camera).
         wbMode = Math.max(0, Math.min(WB_NAMES.length - 1, prefs.getInt("wbMode2", 1)));
+        bwFilter = Math.max(0, Math.min(BwFilter.NAMES.length - 1, prefs.getInt("bwFilter", 0)));
+        // Corner marks by default (the user: "if we default to off, most people will never see it"): they change nothing in
+        // the photo; Rangefinder (a crop) stays a choice
+        viewfinder = Math.max(0, Math.min(VF_NAMES.length - 1, prefs.getInt("viewfinder", 1)));
         if (Native.LOAD_ERROR != null) {
             centre.setText("Native library failed to load:\n" + Native.LOAD_ERROR);
             return;
@@ -228,7 +239,12 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
             }
         }, "filmlut-scan").start();
         startShotWatcher();
-        showHelp();
+        // 0.75: the full key help for the first HELP_STARTS starts; after that one line ("OK: help") for a moment, and
+        // none on switching between shooting and photos (the user: "the screen is quite text heavy"). OK shows it all.
+        starts = prefs.getInt("starts", 0) + 1;
+        prefs.edit().putInt("starts", starts).apply();
+        if (starts <= HELP_STARTS) showHelp();
+        else { helpHint = true; updateTexts(); ui.removeCallbacks(hideHint); ui.postDelayed(hideHint, CARD_MS); }
         ui.post(statusTick);
     }
 
@@ -254,7 +270,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
         Diag.dumpTrace("left the app (pause)");
         closeCamera();
         if (prefs != null) prefs.edit().putString("lookId", looks == null ? null : look().id).putBoolean("lookFav", looks != null && look().isFavourite()).remove("look").putInt("base", baseIndex).putInt("grain", grainIndex).remove("review").putInt("review2", reviewIndex)
-                .putInt("dials", dialIndex).putInt("wheel", wheelIndex).remove("wbMode").putInt("wbMode2", wbMode).commit();
+                .putInt("dials", dialIndex).putInt("wheel", wheelIndex).remove("wbMode").putInt("wbMode2", wbMode).putInt("bwFilter", bwFilter).putInt("viewfinder", viewfinder).commit();
         if (prefs != null && !sizeAuto) prefs.edit().putInt("size", sizeIndex).commit();
     }
 
@@ -287,6 +303,18 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
         return t;
     }
 
+    /**
+     * 0.75: a bar in the black band above or below the picture (top bar, exposure readout, battery): no font padding and
+     * 3 px above and below, so it fits the band (26.7 px for 3:2 on the 480-line screen; 20 px of text). With 4 px and
+     * Android's font padding it hung a pixel or two over the picture, a dark sliver under the bar (the user noticed).
+     */
+    private TextView barLabel(int gravity, float size) {
+        TextView t = label(gravity, size);
+        t.setIncludeFontPadding(false);
+        t.setPadding(10, 3, 10, 3);
+        return t;
+    }
+
     private void buildViews() {
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.BLACK);
@@ -296,6 +324,9 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
         root.addView(live, new FrameLayout.LayoutParams(-1, -1));
         focus = new Focus(this, prefs, ui);
         root.addView(focus.view, new FrameLayout.LayoutParams(-1, -1));   // under the photo, menu and texts
+        frameMarks = new FrameMarks(this, focus.view);                        // 0.75: Controls > Viewfinder
+        frameMarks.setVisibility(View.GONE);
+        root.addView(frameMarks, new FrameLayout.LayoutParams(-1, -1));
         photoView = new ImageView(this);
         photoView.setScaleType(ImageView.ScaleType.FIT_CENTER);
         photoView.setBackgroundColor(Color.BLACK);
@@ -303,9 +334,9 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
         root.addView(photoView, new FrameLayout.LayoutParams(-1, -1));
         // One slim bar at the top (look + settings left, conversion status right), exposure at the
         // bottom left, help above it only for a few seconds, messages in the centre only for errors.
-        topLeft = label(Gravity.TOP | Gravity.LEFT, 17);
+        topLeft = barLabel(Gravity.TOP | Gravity.LEFT, 17);
         topLeft.setSingleLine(true);
-        topRight = label(Gravity.TOP | Gravity.RIGHT, 15);
+        topRight = barLabel(Gravity.TOP | Gravity.RIGHT, 15);
         topRight.setSingleLine(true);
         topRight.setVisibility(View.GONE);
         bottom = label(Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, 14);
@@ -316,8 +347,14 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
         centre = label(Gravity.CENTER, 18);
         centre.setGravity(Gravity.CENTER);
         centre.setVisibility(View.GONE);
-        exposure = label(Gravity.BOTTOM | Gravity.LEFT, 17);
-        battery = label(Gravity.BOTTOM | Gravity.RIGHT, 17);
+        // 0.75: the exposure as a red LED readout, bold and centred on black, in the spirit of a Leica M6's or a Pentax ME
+        // Super's LEDs (the user, of the rangefinder's: "I like how the red becomes quite stylised ... 'dating' the
+        // interface is a nice touch"). The top bar stays white: the red is kept to exposure, as on those cameras.
+        exposure = barLabel(Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, 17);
+        exposure.setTextColor(LED_RED);
+        exposure.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        exposure.setBackgroundColor(0xFF000000);
+        battery = barLabel(Gravity.BOTTOM | Gravity.RIGHT, 17);
         battery.setSingleLine(true);
         battery.setVisibility(View.GONE);
 
@@ -372,6 +409,17 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
     private final Runnable hideHelp = new Runnable() {
         public void run() { helpVisible = false; updateTexts(); }
     };
+    private static final int HELP_STARTS = 5;
+    private int starts;                  // app starts (prefs "starts"): the full help only for the first few
+    private boolean helpHint;            // the one-line hint at start
+    private final Runnable hideHint = new Runnable() {
+        public void run() { helpHint = false; updateTexts(); }
+    };
+
+    /** On switching between shooting and photos: the help while it is still new, else nothing. */
+    private void autoHelp() {
+        if (starts <= HELP_STARTS) showHelp(); else updateTexts();
+    }
 
     /** Shows the key help for a few seconds (at start, on entering a mode, and on OK in shoot mode). */
     private void showHelp() {
@@ -539,20 +587,30 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
     private static final String[] SIZE_SHORT = {"M", "S", "L"};
     private static final String SEP = "  ·  ";
 
+    /** " . S" / " . L" when the JPEG size is not the usual M, else "". */
+    private String sizeShort() { return sizeIndex == 0 ? "" : SEP + SIZE_SHORT[sizeIndex]; }
+
     private String grainShort() {
         return "Grain " + (grainIndex == 0 ? "Auto" : GRAIN_NAMES[grainIndex]);
     }
 
     private void updateTexts() {
         if (looks == null) return;
+        if (frameMarks != null) {
+            int v = viewfinder > 0 && !browsing && !reviewing ? View.VISIBLE : View.GONE;
+            frameMarks.setMode(viewfinder);
+            if (frameMarks.getVisibility() != v) frameMarks.setVisibility(v);
+        }
         if (browsing && showConverted) {
             Looks.Look lk = photos == null || photos.isEmpty() ? null : lookOf(photos.get(photoIndex));
             topLeft.setText("Converted" + (lk == null ? "" : SEP + lk.name));
         } else if (!browsing && roll != null && roll.on()) {
-            topLeft.setText(look().name + SEP + rollStatus() + SEP + SIZE_SHORT[sizeIndex]);   // a roll in the camera: stock, frame, size
+            topLeft.setText(android.text.TextUtils.concat(look().name, filterShort(look()), SEP + rollStatus() + sizeShort()));   // a roll in the camera: stock, frame (size if not M)
         } else {
-            topLeft.setText((browsing && look().isFavourite() ? "Fav" + SEP : "") + look().name + SEP + grainShort()
-                    + (browsing ? "" : SEP + SIZE_SHORT[sizeIndex] + SEP + BASE_SHORT[baseIndex]));
+            // 0.75: only what differs from the defaults (Grain Auto, size M, base Standard): usually just the look's name
+            topLeft.setText(android.text.TextUtils.concat((browsing && look().isFavourite() ? "Fav" + SEP : "") + look().name
+                    + (grainIndex == 0 ? "" : SEP + grainShort()), filterShort(look()),
+                    browsing ? "" : sizeShort() + (baseIndex == 0 ? "" : SEP + BASE_SHORT[baseIndex])));
         }
         if (reviewing) {
             bottom.setVisibility(View.GONE);
@@ -566,7 +624,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
                       + (roll != null && roll.on() ? rollStatus() + "\n"
                          : (wheelIsIso() ? "Up/Down: look   Wheel: ISO" : "Wheel/Up/Down: look") + "   Left/Right: group   Fn: base   C1: size   C2: grain\n")
                       + (dialIndex == 1 ? "Front: shutter/EV   Rear: aperture" : "Front: aperture   Rear: shutter/EV") + "   Trash: controls" + (roll != null && roll.on() ? "" : "   PLAY: photos") + "   MENU"
-                    : null;
+                    : helpHint ? "Film Drawer " + appVersion + SEP + "OK: help" : null;
         } else if (listing) {
             text = helpVisible ? "PLAY: shoot" : null;
         } else if (photos == null || photos.isEmpty()) {
@@ -651,7 +709,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
         if (s1Down) ui.postDelayed(openWaiting, 1000);     // left with a half-press: opened when it is released (or now, if held)
         else openCamera();
         checkLiveSoon();
-        if (wasBrowsing) showHelp(); else updateTexts();
+        if (wasBrowsing) autoHelp(); else updateTexts();
     }
 
     private final Runnable openWaiting = new Runnable() {
@@ -1129,6 +1187,67 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
         if (user.saved(UserSettings.G_WB)) restoreUser("white balance", UserSettings.G_WB);
     }
 
+    private final java.util.HashMap<String, Boolean> monoLooks = new java.util.HashMap<String, Boolean>();
+
+    /** Does the B&W filter in use change this look? (Whether a look is black and white is worked out once.) */
+    private boolean filterTakes(Looks.Look lk) {
+        if (bwFilter == 0) return false;
+        Boolean mono = monoLooks.get(lk.id);
+        if (mono == null) {
+            try { mono = BwFilter.isMono(looks.lut(lk)); } catch (Throwable t) { mono = false; }
+            monoLooks.put(lk.id, mono);
+        }
+        return mono && BwFilter.applies(bwFilter, lk.id, MONO_PROBE);
+    }
+
+    private static final byte[] MONO_PROBE = {'F', 'L', 'U', 'T', 2};   // no entries: "mono", for applies() above
+
+    /**
+     * The filter's dot: its colour inside a thin light rim, as a filter looks in its metal ring. A plain red dot in the
+     * corner read as a "recording" light, and sat too close to the red exposure readout.
+     */
+    private static final class FilterDot extends android.graphics.drawable.Drawable {
+        private final android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        private final int colour;
+        FilterDot(int colour) { this.colour = colour; }
+        @Override public void draw(android.graphics.Canvas c) {
+            android.graphics.Rect b = getBounds();
+            float cx = b.exactCenterX(), cy = b.exactCenterY(), r = b.width() / 2f, rim = Math.max(1.5f, r * 0.22f);
+            p.setStyle(android.graphics.Paint.Style.FILL); p.setColor(colour); c.drawCircle(cx, cy, r - rim, p);
+            p.setStyle(android.graphics.Paint.Style.STROKE); p.setStrokeWidth(rim); p.setColor(0xFFD8D8D8); c.drawCircle(cx, cy, r - rim / 2, p);
+        }
+        @Override public void setAlpha(int a) {}
+        @Override public void setColorFilter(android.graphics.ColorFilter f) {}
+        @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
+    }
+
+    /** The filters' colours for the dot in the top bar (BwFilter.NAMES order). */
+    private static final int[] FILTER_COLOURS = {0, 0xFFF2C200, 0xFFF07800, 0xFFD8231F, 0xFF3A9A3A};
+
+    /**
+     * " · (dot)" in the top bar while a B&W filter changes the look in use: a dot in the filter's colour, as the filter
+     * looks on the lens (the user: "could it be a circle with the colour of the filter? ... the screen is quite text heavy").
+     * A drawn circle, not a character: Droid Sans has no filled circle (only the fallback font). "" when none applies.
+     */
+    private CharSequence filterShort(Looks.Look lk) {
+        if (!filterTakes(lk)) return "";
+        FilterDot dot = new FilterDot(FILTER_COLOURS[bwFilter]);
+        int d = Math.round(topLeft.getTextSize() * 0.68f);               // about a capital's height
+        dot.setBounds(0, 0, d, d);
+        android.text.SpannableString sp = new android.text.SpannableString(SEP + "o");
+        sp.setSpan(new android.text.style.ImageSpan(dot, android.text.style.ImageSpan.ALIGN_BASELINE), SEP.length(), SEP.length() + 1,
+                android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        return sp;
+    }
+
+    /** Controls > B&W filter: the filter, and whether this look takes it (black and white looks; Infrared: less of it). */
+    private String bwValue(Looks.Look lk) {
+        if (bwFilter == 0) return BwFilter.isInfrared(lk.id) ? "None (R72 built in)" : BwFilter.NAMES[0];
+        boolean takes = filterTakes(lk);
+        if (BwFilter.isInfrared(lk.id)) return BwFilter.NAMES[bwFilter] + (takes ? ", less infrared" : ", not on infrared film");
+        return BwFilter.NAMES[bwFilter] + (takes ? "" : ", B&W looks only");
+    }
+
     /** The film balance a conversion of this look gets now: "" when none. */
     private String wbValue(Looks.Look lk) {
         if (wbMode == 0) return "Camera";
@@ -1544,11 +1663,17 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
     }
 
     private final Runnable traceWbLater = new Runnable() { public void run() { traceWb("after"); } };
+    private final Runnable traceWbNow = new Runnable() { public void run() { traceWb("shutter"); } };
 
     private void shutterPressed() {
         if (camera == null || liveTries > 0) return;
+        long t0 = System.currentTimeMillis();
+        boolean sharp = sharpPending;
         if (sharpPending) { ui.removeCallbacks(applySharpnessLater); applySharpnessLater.run(); }   // look just changed
-        if (Diag.verbose()) { traceWb("shutter"); ui.removeCallbacks(traceWbLater); ui.postDelayed(traceWbLater, 1500); }
+        // 0.75: the white-balance trace (DEBUG.TXT only) after the picture, not before: it reads all the camera's
+        // parameters, which delayed every shot on a card with DEBUG.TXT (since 0.63; the user noticed shutter lag)
+        if (Diag.verbose()) { ui.removeCallbacks(traceWbNow); ui.post(traceWbNow); ui.removeCallbacks(traceWbLater); ui.postDelayed(traceWbLater, 1500); }
+        if (Diag.verbose()) Diag.trace("shutter: pressed" + (sharp ? ", sharpness applied first " + (System.currentTimeMillis() - t0) + " ms" : ""));
         try {
             if (rawOnly) {                                  // no JPEG will come: never queue a look for it
                 camera.getNormalCamera().takePicture(null, null, null);
@@ -1562,6 +1687,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
                 while (shotLooks.size() > 50) shotLooks.removeFirst();
             }
             camera.getNormalCamera().takePicture(null, null, null);   // the camera saves the file itself
+            if (Diag.verbose()) Diag.trace("shutter: takePicture returned after " + (System.currentTimeMillis() - t0) + " ms");
             watchUntil = System.currentTimeMillis() + 60000;          // look for the new JPEG(s) for a minute
         } catch (Throwable t) {
             flash("Shutter failed: " + t, 4000);
@@ -1608,7 +1734,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
                 boolean film = roll != null && roll.on();
                 File out = film ? Photos.rollOutput(f, shot.look.tag, roll.nextFolder()) : Photos.outputFor(f, shot.look.tag);
                 if (film) Photos.hideNow(out);                     // hidden before it can be listed
-                jobs.add(new JobQueue.Job(f, out, shot.look, shot.grain).wb(wbMode));
+                jobs.add(new JobQueue.Job(f, out, shot.look, shot.grain).wb(wbMode).bw(bwFilter).crop(viewfinder == 2 ? CROP_PCT : 0));
                 lastShot = f;
                 if (film) {
                     // Film mode: a frame on the roll, no review. The last one sends the roll to the lab.
@@ -1655,7 +1781,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
         photoView.setVisibility(View.VISIBLE);
         // Opened from shooting: the newest photo. Coming back to the app while browsing: stay on the same one.
         loadPhotos(wasShooting, wasShooting, false);
-        if (wasShooting) showHelp(); else updateTexts();
+        if (wasShooting) autoHelp(); else updateTexts();
     }
 
     private int listGen;
@@ -1838,6 +1964,8 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
 
     private String fbKey;                      // the film balance LUT for the last photo + look + mode (preview thread)
     private byte[] fbBytes;
+    private String bwKey;                      // the B&W filter LUT for the last look (+ balance) + filter (preview thread)
+    private byte[] bwBytes;
 
     /**
      * The look's LUT for this photo, as the conversion will use it: with White balance: Film, the film's cast put back
@@ -1856,6 +1984,12 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
                 fbKey = key;
             }
             if (fbBytes != null) lut = fbBytes; else key = null;
+        }
+        if (BwFilter.applies(bwFilter, lk.id, lut)) {          // 0.75: the B&W filter, after the balance as at conversion
+            String bk = (key != null ? key : lk.id) + "|bw" + bwFilter;
+            if (!bk.equals(bwKey)) { bwBytes = BwFilter.apply(lut, bwFilter, lk.id); bwKey = bk; }
+            lut = bwBytes;
+            key = bk;
         }
         if (!adobeIs) return lut;
         String ak = key != null ? key : lk.id;
@@ -2087,7 +2221,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
             return;
         }
         exitArmedUntil = 0;
-        jobs.add(new JobQueue.Job(p, out, look(), grainFor(look())).wb(wbMode));
+        jobs.add(new JobQueue.Job(p, out, look(), grainFor(look())).wb(wbMode).bw(bwFilter));
         setNote("Queued " + p.getName() + SEP + look().name);
     }
 
@@ -2095,9 +2229,11 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
 
     private static final int M_LOOK = 0, M_GRAIN = 1, M_BASE = 2, M_SIZE = 3, M_FOCUS = 4, M_AREA = 5, M_POINT = 6, M_ISO = 7,
             M_DIALS = 8, M_WHEEL = 9, M_REVIEW = 10, M_CONVERTED = 11, M_HELP = 12, M_ABOUT = 13, M_EXIT = 14, M_CONTROLS = 15,
-            M_FAV = 16, M_FILM = 17, M_ROLL = 18, M_REWIND = 19, M_FILMON = 20, M_FILMLOOK = 21, M_WB = 22;
+            M_FAV = 16, M_FILM = 17, M_ROLL = 18, M_REWIND = 19, M_FILMON = 20, M_FILMLOOK = 21, M_WB = 22, M_BWF = 23, M_VF = 24;
     /** The menu, and the Controls and Film mode menus inside it. */
-    private static final int[] MENU_MAIN = {M_LOOK, M_GRAIN, M_BASE, M_SIZE, M_FILM, M_CONTROLS, M_FAV, M_CONVERTED, M_ABOUT, M_EXIT};
+    // 0.75: the menu holds what changes how photos look (look, grain, B&W filter, white balance), Controls how the camera
+    // works (focus, ISO, JPEG size, base style, dials): Controls had grown to 10 rows mixing both (the user agreed).
+    private static final int[] MENU_MAIN = {M_LOOK, M_GRAIN, M_BWF, M_WB, M_FILM, M_CONTROLS, M_FAV, M_CONVERTED, M_ABOUT, M_EXIT};
     private int[] mainRows() {
         if (roll == null || !roll.on()) return MENU_MAIN;
         int[] r = new int[MENU_MAIN.length - 1];                  // Film mode: no All photos until it is off
@@ -2111,7 +2247,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
         return filmOn() && roll.frames() > 0 ? new int[]{M_FILMON, M_FILMLOOK, M_ROLL, M_REWIND} : new int[]{M_FILMON, M_FILMLOOK, M_ROLL};
     }
 
-    private static final int[] MENU_CONTROLS = {M_POINT, M_AREA, M_FOCUS, M_ISO, M_DIALS, M_WHEEL, M_REVIEW, M_WB, M_HELP};
+    private static final int[] MENU_CONTROLS = {M_POINT, M_AREA, M_FOCUS, M_ISO, M_SIZE, M_BASE, M_DIALS, M_WHEEL, M_REVIEW, M_VF, M_HELP};
     private int[] menuRows = MENU_MAIN;
     private int menuSub;                          // 0 the menu, 1 Controls, 2 Film mode
     private int menuMainSel;                      // row to come back to from Controls / Film mode
@@ -2190,6 +2326,8 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
             case M_WHEEL: return "Wheel";
             case M_REVIEW: return "Quick review";
             case M_WB: return "White balance";
+            case M_BWF: return "B&W filter";
+            case M_VF: return "Viewfinder";
             case M_CONVERTED: return !browsing || showConverted ? "All photos" : "Converted photos";
             case M_CONTROLS: return "Controls";
             case M_FAV: return "Favourites";
@@ -2218,6 +2356,8 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
             case M_WHEEL: return WHEEL_NAMES[wheelIndex];
             case M_REVIEW: return REVIEW_NAMES[reviewIndex];
             case M_WB: return wbValue(look());
+            case M_BWF: return bwValue(look());
+            case M_VF: return VF_NAMES[viewfinder];
             default: return null;
         }
     }
@@ -2260,8 +2400,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
         for (int i = 0; i < g.size(); i++) {
             sb.append('\n');
             int s = sb.length();
-            sb.append(favourites.contains(g.get(i).id) ? "  [x] " : "  [ ] ").append(g.get(i).name);
-            for (int pad = g.get(i).name.length(); pad < 18; pad++) sb.append(' ');
+            sb.append(favourites.contains(g.get(i).id) ? "  [x]" : "  [  ]").append('\t').append(g.get(i).name).append("      ");
             if (i == favSel) {
                 sb.setSpan(new android.text.style.BackgroundColorSpan(ACCENT), s, sb.length(), 0);
                 sb.setSpan(new android.text.style.ForegroundColorSpan(Color.BLACK), s, sb.length(), 0);
@@ -2272,7 +2411,10 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
         sb.append("Up/Down: look   Left/Right: group   OK: mark   MENU: back");
         sb.setSpan(new android.text.style.ForegroundColorSpan(0xFF9A9A9A), f, sb.length(), 0);
         sb.setSpan(new android.text.style.RelativeSizeSpan(0.75f), f, sb.length(), 0);
+        if (menuView.getTypeface() != android.graphics.Typeface.DEFAULT) menuView.setTypeface(android.graphics.Typeface.DEFAULT);
         if (menuSize > 0) menuTextSize(menuSize);
+        sb.setSpan(new android.text.style.TabStopSpan.Standard(Math.round(menuView.getPaint().measureText("  [x]    "))), 0, sb.length(),
+                android.text.Spanned.SPAN_INCLUSIVE_INCLUSIVE);
         menuView.setText(sb);
     }
 
@@ -2324,7 +2466,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
             String v = menuValue(i);
             sb.append("  ").append(menuLabel(i));
             if (v != null) {
-                for (int pad = menuLabel(i).length(); pad < 16; pad++) sb.append(' ');
+                sb.append('\t');                                // 0.75: proportional font, values at a tab stop
                 if (i == M_FILM) sb.append("  ").append(v).append(" ›");
                 else if (v.length() == 0) sb.append("  ").append(i == M_FAV && favCount() > 0 ? favCount() + " marked " : "").append("›"); else sb.append("‹ ").append(v).append(" ›");
             }
@@ -2340,24 +2482,40 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
                 + (menuSub != 0 && !menuDirect ? "back" : "close"));
         sb.setSpan(new android.text.style.ForegroundColorSpan(menuFooter != null ? ACCENT : 0xFF9A9A9A), f, sb.length(), 0);
         sb.setSpan(new android.text.style.RelativeSizeSpan(0.75f), f, sb.length(), 0);
-        if (menuView.getTypeface() != android.graphics.Typeface.MONOSPACE) menuView.setTypeface(android.graphics.Typeface.MONOSPACE);
+        // 0.75: Droid Sans, not monospace (the user: "readability is important"): the panel was wide, the text smaller
+        if (menuView.getTypeface() != android.graphics.Typeface.DEFAULT) menuView.setTypeface(android.graphics.Typeface.DEFAULT);
         if (menuSize > 0) menuTextSize(menuSize);          // before the text: one layout, not two
+        sb.setSpan(new android.text.style.TabStopSpan.Standard(Math.round(menuTab())), 0, sb.length(), android.text.Spanned.SPAN_INCLUSIVE_INCLUSIVE);
         menuView.setText(sb);
         if (menuSize > 0) return;
         // Once: the largest text that fits this screen, measured on the camera itself, with the main menu (the
-        // longer one, always shown first); for the width, room is kept for the widest row ("Move focus point" aside: 16 + a long look name).
+        // longer one, always shown first); for the width, room is kept for the widest row any menu can show.
         View root = (View) menuView.getParent();
         int maxW = root.getWidth(), maxH = root.getHeight();
         if (maxH <= 0) return;                             // not laid out yet
-        StringBuilder wide = new StringBuilder();
-        for (int i = 0; i < 46; i++) wide.append('M');
-        for (int size = 18; size >= 10; size--) {
+        String widest = "";
+        for (Looks.Look l : looks.all) if (l.name.length() > widest.length()) widest = l.name;
+        String[] values = {"\u2039 " + widest + " \u203a  ", "\u2039 Film (full), camera's for this look \u203a  ",
+                "\u2039 Orange (21), B&W looks only \u203a  ", "\u2039 Front f/, rear S \u203a  "};
+        android.text.SpannableStringBuilder tall = new android.text.SpannableStringBuilder(sb);
+        for (int extra = MENU_CONTROLS.length - menuRows.length; extra > 0; extra--) tall.insert(0, "x\n");   // as tall as Controls
+        menuView.setText(tall);
+        for (int size = 22; size >= 10; size--) {
             menuTextSize(size);
             menuView.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED);
-            float w = menuView.getPaint().measureText(wide.toString()) + menuView.getPaddingLeft() + menuView.getPaddingRight();
+            float w = 0;
+            for (String v : values) w = Math.max(w, menuView.getPaint().measureText(v));
+            w += menuTab() + menuView.getPaddingLeft() + menuView.getPaddingRight();
             menuSize = size;
             if (menuView.getMeasuredHeight() <= maxH - 8 && w <= maxW) break;
         }
+        renderMenu();                                      // again at the fitted size (its tab stop)
+    }
+
+    /** Where the values start: after the longest label, at the menu's text size now. */
+    private float menuTab() {
+        android.graphics.Paint p = menuView.getPaint();
+        return p.measureText("  Move focus point") + p.measureText("    ");
     }
 
     private int menuSize, menuSizeNow;                     // fitted once; 0 = not yet
@@ -2585,6 +2743,15 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
             case M_WB:
                 wbMode = ((wbMode + dir) % WB_NAMES.length + WB_NAMES.length) % WB_NAMES.length;
                 if (browsing) requestPreview(false);          // the preview shows the film balance too
+                break;
+            case M_VF:
+                viewfinder = ((viewfinder + dir) % VF_NAMES.length + VF_NAMES.length) % VF_NAMES.length;
+                updateTexts();
+                break;
+            case M_BWF:
+                bwFilter = ((bwFilter + dir) % BwFilter.NAMES.length + BwFilter.NAMES.length) % BwFilter.NAMES.length;
+                updateTexts();                                // the top bar shows it on black and white looks
+                if (browsing) requestPreview(false);          // and the filter
                 break;
             default:
                 return false;

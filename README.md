@@ -28,12 +28,20 @@ several looks have changed: see the [releases](../../releases).
   CineStill 800T is tuned against real scans, with the red-orange halation around lights; 50D has a gentler one.
   **Almost Dark**, in Cinema, is the studio's own low-light look, Vision3 500T as it looks once graded for a film:
   shadows that fall away into black while the subject keeps its light, golden lamplight, soft highlights and a faint warm glow round bright lamps at night. By day it is balanced as if through an 85 filter, as tungsten film is on a film set, so skin stays warm.
-- Shoot inside the app. The conversion runs in
+- Shoot inside the app, with the exposure in red as on an old rangefinder's LEDs. The conversion runs in
   the background (about 20-40 s per photo at JPEG size M on an a7R II, CineStill 800T the longest). When it is done,
   "Developed" and the film's name show for a moment. A quick review of each photo in its look is in Controls (off by default).
 - **The film's own white balance** (Sony a7R II): each look of a film with a fixed balance shows it as a lab scan of that
   film looked, so under lamps Gold goes golden, Portra amber with peach skin and a Polaroid deep amber, and CineStill 800T
-  goes cool in daylight and blue at dusk. Worked out for each photo from the white balance your camera chose (Controls > White balance: Film, Film (full) or Camera).
+  goes cool in daylight and blue at dusk. Worked out for each photo from the white balance your camera chose (MENU > White balance: Film, Film (full) or Camera).
+- **Black and white filters** (MENU > B&W filter): yellow, orange, red or green on the lens of the black and white looks,
+  as photographers use them: red turns a blue sky nearly black and skin light, green lightens foliage. The camera records
+  colour, so the filter works on it before the film turns it to grey. On Infrared they give less of the infrared effect.
+  A dot in the filter's colour shows in the top bar.
+- **Viewfinder** (Controls > Viewfinder): thin corner marks (the default), clean, or **Rangefinder 1.2x**: Leica-style
+  bright lines round the centre of the frame, the rest of the view still clear. You see what
+  is about to come into the frame, and photos taken this way are converted cropped to the lines (about a 40 mm frame on
+  a 35 mm lens; the original is never cropped).
 - **Film mode** (MENU > Film mode): load a roll of one film, 24 or 36 frames, and shoot it like film. The film, grain,
   base style and size are fixed for the roll, there is no review, and PLAY is off. When the roll is finished (or you
   rewind it), it is developed and the whole roll comes back at once. You choose the film before you shoot, not after,
@@ -67,13 +75,14 @@ with 0.60, Fuji 400H with 0.61; resized for this page, no other editing. Photos:
 ## Screenshots
 | | |
 |---|---|
-| ![Shooting, with help](docs/screenshots/1-shoot.jpg)<br>Shooting (help shows for a few seconds) | ![Changing look](docs/screenshots/2-look-card.jpg)<br>Changing look: the card shows your last shot in it |
+| ![Shooting, with help](docs/screenshots/1-shoot.jpg)<br>Shooting (help shows for the first few starts) | ![Changing look](docs/screenshots/2-look-card.jpg)<br>Changing look: the card shows your last shot in it |
 | ![Menu](docs/screenshots/3-menu.jpg)<br>MENU | ![Browsing, Almost Dark](docs/screenshots/4-browse.jpg)<br>All photos: one converted with Almost Dark |
 | ![Quick review, Almost Dark](docs/screenshots/6-review.jpg)<br>Quick review: the shot you just took, in Almost Dark | ![Converted photos, Aerochrome](docs/screenshots/5-converted.jpg)<br>PLAY: your converted photos (Aerochrome) |
 | ![Favourites](docs/screenshots/7-favourites.jpg)<br>MENU > Favourites: mark the looks you use | ![Controls](docs/screenshots/8-controls.jpg)<br>Controls: press Trash while shooting |
-| ![Film mode](docs/screenshots/9-film-mode.jpg)<br>MENU > Film mode: a roll of CineStill 800T, 14 of 36 frames | |
+| ![Film mode](docs/screenshots/9-film-mode.jpg)<br>MENU > Film mode: a roll of CineStill 800T, 14 of 36 frames | ![Rangefinder viewfinder](docs/screenshots/10-rangefinder.jpg)<br>Viewfinder: Rangefinder 1.2x, the photo cropped to the lines |
+| ![Tri-X with a red filter](docs/screenshots/11-bw-filter.jpg)<br>Tri-X 400 through a red filter: the dot in the top bar | |
 
-*Drawn for 0.74 from the app's layout with its own film engine; the camera has no screenshot function, and its fonts may differ a little.*
+*Drawn for 0.75 from the app's layout with its own film engine; the camera has no screenshot function, and its fonts may differ a little.*
 
 ## Download
 Get `FilmDrawer-<version>.apk` and `SHA256SUMS.txt` from the [Releases](../../releases) page.

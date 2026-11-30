@@ -51,6 +51,7 @@ static void j_cancel(JNIEnv *env, jclass cls) { (void)env; (void)cls; filmlut_ca
 static void j_set_grain(JNIEnv *env, jclass cls, jint g) { (void)env; (void)cls; filmlut_set_grain(g); }
 static void j_set_grain_top(JNIEnv *env, jclass cls, jint g) { (void)env; (void)cls; filmlut_set_grain_top(g); }
 static void j_set_grain_size(JNIEnv *env, jclass cls, jint g) { (void)env; (void)cls; filmlut_set_grain_size(g); }
+static void j_set_crop(JNIEnv *env, jclass cls, jint g) { (void)env; (void)cls; filmlut_set_crop(g); }
 static void j_set_halation(JNIEnv *env, jclass cls, jint h) { (void)env; (void)cls; filmlut_set_halation(h); }
 
 static jintArray j_preview(JNIEnv *env, jclass cls, jstring jpath, jint max_w, jint max_h)
@@ -167,6 +168,7 @@ static const JNINativeMethod methods[] = {
     { "setGrain", "(I)V",                                                        (void *)j_set_grain },
     { "setGrainTop", "(I)V",                                                     (void *)j_set_grain_top },
     { "setGrainSize", "(I)V",                                                    (void *)j_set_grain_size },
+    { "setCrop",  "(I)V",                                                        (void *)j_set_crop },
     { "setHalation", "(I)V",                                                     (void *)j_set_halation },
     { "preview",  "(Ljava/lang/String;II)[I",                                    (void *)j_preview },
     { "previewAbort", "()V",                                                     (void *)j_preview_abort },

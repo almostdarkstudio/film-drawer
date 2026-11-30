@@ -986,3 +986,85 @@ house frame (DSC02166) was the one that worked.
     set: night, dusk and lit interiors EV -1.8 to 7.8, daylight 9.6 (a shaded portrait) to 15.3, so none in between.
     The portrait: forehead 227/198/177, background 230/223/204.
 - Only almostdark.lut and its looks.txt line change; the other 40 looks rebuild byte for byte.
+
+## 0.75: B&W filters
+- Controls > B&W filter (the user, after 0.74's daylight 85 filter: "filters is an interesting addition ... black and
+  white filters is the obvious one"): None, Yellow 8, Orange 21, Red 25, Green 11. BwFilter.java rebuilds the look's LUT
+  (no native change), at conversion (JobQueue, after the film balance; saved with queued jobs as a 7th field) and in
+  the preview (MainActivity.lutFor, cached per look + filter).
+- How: the look's grey curve and its own R/G/B sensitivity (least-squares fit over its LUT: Tri-X leans blue, as the
+  film does) give each colour's light as one number, through the filter's transmission and the filter factor (grey
+  unchanged: 146 -> 146 on Tri-X). Two first tries failed: feeding the filtered colour back into the look as a colour
+  left a pale sky lighter through red than through orange, and made a clipped red darker through a red filter (no
+  channel can rise past the camera's clip). The camera's channels overlap, so colours are taken 2x further from their
+  grey first (SEP), or a filter only half acts.
+- Tri-X, blue sky (DSC01554) none / yellow / orange / red / green: 152 / 128 / 96 / 65 / 146; skin (DSC00745) 161 / 170 /
+  187 / 209 / 150; foliage (DSC00398) 83 / 93 / 92 / 78 / 96. Max grid step 12-29 (Tri-X itself 19).
+- Infrared (HIE behind an R72: the user asked for its filters, and about light-blocking ones and one that undoes the
+  effect): None is the R72 built in ("None (R72 built in)" in the menu); red 25 / orange / yellow let in 40 / 55 / 70%
+  visible light (HIE's: blue and red, little green), less of the effect each: sky 12 -> 21 / 45 / 93, sunlit foliage
+  214 -> 188 / 177 / 162. Green does not apply ("not on infrared film"). An infrared-blocking filter would undo it
+  entirely: that is the other B&W looks.
+- Shooting screen in the filter's colour: the top bar shows a dot (yellow / orange / red / green; drawn as a ShapeDrawable
+  in an ImageSpan, as Droid Sans has no filled circle) while a filter changes the look in use, nothing for colour
+  looks ("could it be a circle with the colour of the filter? ... the screen is quite text heavy", the user).
+
+## 0.75: less text on screen, readable menus
+- The user agreed to three of five suggestions ("readability is important"):
+  - Key help: the full three lines for the first 5 app starts (prefs "starts"), then a one-line "Film Drawer 0.75 · OK:
+    help" for 2.5 s at start, and none on switching between shooting and photos. OK still shows it all.
+  - Top bar: only what differs from the defaults: Grain only if not Auto, size only if not M, base only if not
+    Standard (Film mode keeps the frame count). Usually just the look's name.
+  - Menus in Droid Sans, not monospace; values at a tab stop (TabStopSpan, after "Move focus point"), Favourites with a
+    stop after the box. The fit tries 22 down to 10 for the main menu's height and the widest value any menu shows
+    (a look name, "Film (full), camera's for this look", "Orange (21), B&W looks only"): text ~1/3 larger, panel no
+    wider. publish/tools/screens.py draws the same (README screenshots).
+  - Menus split (the user agreed): MENU has what changes how photos look (Look, Grain, B&W filter, White balance),
+    Controls how the camera works (focus, ISO, JPEG size, Base style, dials). Both 10 rows, Controls 11 with Viewfinder;
+    the menu fit allows for the tallest.
+- Viewfinder (the user: "if we were being quirky, we'd reproduce some kind of viewfinder effect"). Mock-ups of a
+  rangefinder frame, an SLR screen with a split prism and a ground glass went to an outside review: keep Clean the
+  default (the preview is for judging the look); no vignette or texture (they suggest the photo has them, and blending
+  every frame could cost live view frame rate on these bodies); no ornamental prism; bright frame lines only if they
+  mark a real crop. Built: Controls > Viewfinder: Clean / Corner marks (FrameMarks.java, a static view over the live
+  view, 7% in, arms 3% of the width, white over dark like the focus boxes; shooting only).
+- Frame lines 1.4x (the user chose one crop, about 1.4x, after the review: bright lines only if they mark a real crop):
+  - Native: filmlut_set_crop(pct). The decoder keeps the centre 1/1.4 (jpeg_crop_scanline, the left edge on an iMCU
+    boundary; rows above skipped, below left unread: jpeg_abort_decompress), so the look, grain, glow and encoders see
+    a smaller picture. The glow map (built from the whole frame) takes the window (halo_t.win: halo_prepare / halo_row
+    map output pixels onto the frame); the preview and thumbnail are cut to it (crop_probe, from a 1.4x larger decode,
+    so the preview keeps its 808 px); grain cells / 1.4 (the negative enlarged). Uncropped: the same arithmetic, byte-
+    identical to 0.74 (30 files: 5 looks incl. 800T glow, B&W and infrared bloom, Aerochrome; parallel and serial).
+  - Cropped (grain 0) = the full-frame conversion's centre, pixel for pixel (mean difference 0.00; 800T, Tri-X,
+    Infrared; both paths): 7952x5304 -> 5680x3784 (42.2 -> 21.5 MP, 1.400x). EXIF and the MPF preview kept.
+  - App: Viewfinder: Frame lines 1.4x (FrameMarks mode 2: the kept area outlined, the rest dimmed 35%, drawn once);
+    shots taken with it queue with crop 140 (Job.crop, saved with the job); conversions from All photos are not cropped.
+  - Then 1.2x ("quite a big crop actually, maybe 1.2?", the user): CROP_PCT 120, 42 -> ~29 MP. The engine takes any %.
+- "Doesn't really look like a traditional viewfinder?" (the user): mock-ups of an SLR eyepiece (Pentax ME Super: LED
+  shutter-speed column, split image and microprism collar) and a Leica M rangefinder; the user chose the Leica. Frame
+  lines became Rangefinder 1.2x: no dimming (a rangefinder shows the view at full brightness), the finder window's
+  rounded corners (3.5% of the width), thin warm lines (#FFECBE) with the Leica's inward corner ticks, and the exposure
+  line as a red LED readout (bold, centred, black). No focusing patch: it could not show a real double image (no live
+  pixels or phase data), and the focus box already shows focus.
+- Default Viewfinder: Corner marks, not Clean (the user: "if we default to off, most people will never see it"): they change
+  nothing in the photo and show the setting exists; Rangefinder (a crop) stays opt-in.
+- The red LED readout for every viewfinder, not only the rangefinder (the user: "I like how the red becomes quite stylised,
+  could our default borrow something similar? 'dating' the interface is a nice touch"): the exposure line bold, centred, red
+  (#FF3424) on black. The top bar stays white.
+- Corner marks gained ticks at the thirds (on the marks' frame, 1.6% of the width) and a small centre cross: a thirds
+  grid "looks too digital" (the user); ticks, as engraved on old focusing screens, give the thirds with nothing across
+  the picture. Mock-ups of a full grid, a square grid and thirds crosses were turned down.
+- The filter dot got a thin light rim (FilterDot): plain, a red one in the corner read as a recording light and sat close
+  to the red exposure readout (checked with every viewfinder, Film mode and each filter colour).
+- The bars in the black bands (top bar, exposure, battery) are 26 px: no font padding, 3 px above and below. At 28 px (4 px
+  padding) plus Android's font padding they hung over the picture, a dark sliver under the bar (the user).
+- Shutter lag (the user, on the camera with DEBUG.TXT: "a bit of a lag between pressing shutter and taking photo ... may have
+  been like this for a while"): the shutter path is unchanged since 0.72, but since 0.63 a card with DEBUG.TXT read all
+  the camera's parameters (the white-balance trace) BEFORE takePicture on every shot. Now just after it (posted); the
+  trace also notes how long the press took ("shutter: takePicture returned after N ms", and sharpness applied first).
+  Cards without DEBUG.TXT never had this.
+- Empty conversions (30 Nov, 0.75 on the camera): DSC02346-48 (Almost Dark x2, Tri-X + red) all "came out empty (0 bytes)",
+  both tries, into the day's new folder 20261130, which was left with no file and no .TMP; the engine's own stats show
+  a full write. Seen before only on the first conversion into a new day folder (DSC02277, 27 Nov; DSC02282, 28 Nov),
+  fine on the second try. Since 0.58 the queue deletes a "0 byte" result and converts again: if the size only shows
+  late, it deletes good files. Now it looks again (4 x 0.4 s) before that, and logs exists() and the folder's listing.

@@ -68,6 +68,8 @@ void filmlut_set_grain(int strength);
 void filmlut_set_grain_top(int amount);
 /* Grain size, % of the standard (50..200; 0 = 100), for the next conversion (0.72). */
 void filmlut_set_grain_size(int pct);
+/* 0.75: the next conversions keep the centre 1/(pct/100) of the frame (Viewfinder: Frame lines); 100 or less = all. */
+void filmlut_set_crop(int pct);
 
 /* Halation (CineStill-style red-orange glow around bright highlights), 0 (off) .. 100.
  * Black and white looks get a white glow from their own bright areas instead, and colour infrared looks

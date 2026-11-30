@@ -62,15 +62,9 @@ Check the download first: `SHA256SUMS.txt` lists the APK's checksum.
 | OK | Show / hide help | Convert this photo (converted photos: show / hide help) |
 | Trash | **Controls**: the list below, with Move focus point first | All photos: before / after. Converted photos: delete (asks first; only the converted copy, never the original) |
 | PLAY | Your converted photos, newest first (Fn: all photos). Not in Film mode | Back to shooting (or half-press) |
-| MENU | Menu: look, grain, base style, JPEG size, **Film mode**, **Controls**, **Favourites**, photos, about, **Exit application** | Same |
+| MENU | Menu: look, grain, B&W filter, white balance, **Film mode**, **Controls**, **Favourites**, photos, about, **Exit application** | Same |
 
-**Controls** (Trash while shooting, or MENU > Controls):
-- **Move focus point**: the arrows move it, OK or half-press keeps it, Trash goes back to the earlier focus area.
-- **Focus area**: Wide, Center or Flexible Spot. The box turns green when focus locks.
-- **Focus**: AF-S / AF-A / AF-C / DMF / MF, those your camera has (the AF/MF-AEL button does not work in the app). Your
-  own choice is put back when you leave. Lock-on AF and Eye AF are not available.
-- **ISO**, **Dials** (which one is shutter speed) and **Wheel** (looks or ISO; with ISO, looks stay on Up / Down).
-- **Quick review**: Off (the default), 2 s or 4 s: each photo shown in its look just after you take it.
+**Menu** (MENU): what changes how your photos look. Look, Grain, and:
 - **White balance**: **Film** (the default since 0.65), **Film (full)** or **Camera** (the photo as your camera balanced it).
   Real film has a fixed balance: 3200 K for the tungsten films (CineStill 800T, Vision3 500T, Almost Dark), 5500 K for
   the colour negatives, CineStill 50D, Vision3 250D, the slide films and the instant films. A daylight film goes amber under lamps, 800T goes blue at dusk and
@@ -80,7 +74,29 @@ Check the download first: `SHA256SUMS.txt` lists the APK's checksum.
   converting, from the white balance your camera chose for each photo (with the camera on Auto white balance), so it
   also works for photos taken before you opened the app. The camera's own setting is never changed. Sony a7R II only
   for now (other cameras keep their own white balance). Black and white, the Fuji simulations (camera modes), Kodak
-  2383, Eterna and the creative looks keep the camera's.
+  2383, Eterna and the creative looks keep the camera's. Almost Dark is balanced by day as if through an 85 filter.
+- **B&W filter**: None (the default), **Yellow (8)**, **Orange (21)**, **Red (25)** or **Green (11)**, a coloured filter on
+  the lens for the black and white looks, as photographers use them: yellow darkens a blue sky a little, orange more
+  and smooths skin, red turns a blue sky nearly black and makes skin and red things light, green lightens foliage.
+  Exposure is opened up for the filter, so greys keep their brightness. Colour looks ignore it. **Infrared** is already
+  shot through a deep R72 filter (the full infrared effect); red, orange and yellow there let in more visible light, so
+  progressively less of the effect: a softer sky, less glowing leaves. While a filter changes the look in use, the top
+  bar shows a dot in its colour after the grain; colour looks show nothing.
+
+**Controls** (Trash while shooting, or MENU > Controls): how the camera works.
+- **Move focus point**: the arrows move it, OK or half-press keeps it, Trash goes back to the earlier focus area.
+- **Focus area**: Wide, Center or Flexible Spot. The box turns green when focus locks.
+- **Focus**: AF-S / AF-A / AF-C / DMF / MF, those your camera has (the AF/MF-AEL button does not work in the app). Your
+  own choice is put back when you leave. Lock-on AF and Eye AF are not available.
+- **ISO**, **Dials** (which one is shutter speed) and **Wheel** (looks or ISO; with ISO, looks stay on Up / Down).
+- **JPEG size** (also C1) and **Base style** (also Fn): the size the camera shoots at, and the camera style under the look.
+- **Quick review**: Off (the default), 2 s or 4 s: each photo shown in its look just after you take it.
+- **Viewfinder**: **Corner marks** (the default: four thin marks just inside the corners of the picture, small ticks at
+  the thirds and a centre cross, as engraved on an old camera's focusing screen; they change nothing in the photo), **Clean** (none) or **Rangefinder 1.2x**, in the style of a Leica M: the finder window's rounded corners,
+  thin warm bright lines round the centre of the picture. You see what is
+  about to come into the frame round the lines. Photos taken this way are converted cropped to the lines (about a 40 mm
+  frame on a 35 mm lens; on an a7R II about 29 MP), with grain as from the same negative printed larger. Your original
+  JPEG is never cropped, and photos converted later from All photos keep the whole frame.
 - **What buttons do**.
 
 **Favourites** (MENU > Favourites): Left / Right for the group, Up / Down for the look, OK to mark or unmark it. Once
@@ -139,7 +155,7 @@ camera was switched off. Please check your settings the first time. Choose
 - Lock-on (tracking) AF, Eye AF, the Zone and expanded focus areas, and the camera's own custom buttons and dial settings
   do not work in the app.
 - RAW files already on the card without a JPEG cannot be converted.
-- The film balance (Controls > White balance: Film) reads the white balance the camera records in each photo, known for the
+- The film balance (MENU > White balance: Film) reads the white balance the camera records in each photo, known for the
   a7R II only: on other cameras the looks use the photo as the camera balanced it (so CineStill 800T goes less blue in
   daylight than real film). It works from what Auto chose; with a manual white balance it works from that setting.
 - Previews (on the camera and in the photo file) do not show the grain; the photo itself does.

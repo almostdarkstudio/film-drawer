@@ -28,6 +28,9 @@ public final class Native {
     /** Colour grain kept in light tones for the next conversion, 0 (default fade) .. 100 (soft): fast and pastel stocks. */
     public static native void setGrainTop(int amount);
 
+    /** 0.75: the next conversions keep the centre 1/(pct/100) of the frame (Viewfinder: Frame lines, 140); 0 = all. */
+    public static native void setCrop(int pct);
+
     /** Grain size for the next conversion, % of the standard (50..200; 0 = 100). */
     public static native void setGrainSize(int pct);
 

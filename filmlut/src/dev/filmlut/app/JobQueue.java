@@ -30,9 +30,13 @@ public final class JobQueue {
         public final Looks.Look look;
         public final int grain;          // 0..100, resolved when the job was queued
         public int wbMode;               // White balance when queued: 0 camera, 1 Film (lab scan), 2 Film (full)
+        public int bwFilter;             // 0.75: B&W filter when queued (BwFilter.NAMES), black and white looks
+        public int crop;                 // 0.75: shot with Viewfinder: Frame lines: % (140), else 0
         int restores;                    // times resumed after the app was closed (crash-loop guard)
 
         Job wb(int mode) { wbMode = mode; return this; }
+        Job bw(int filter) { bwFilter = filter; return this; }
+        Job crop(int pct) { crop = pct; return this; }
 
         public Job(File in, File out, Looks.Look look, int grain) {
             this.in = in;
@@ -78,13 +82,13 @@ public final class JobQueue {
         queue.add(job);
     }
 
-    /** One line per unfinished job: input path, look id, grain, output path, restores, white balance mode (tab-separated). */
+    /** One line per unfinished job: input path, look id, grain, output path, restores, white balance mode, B&W filter, crop (tab-separated). */
     private void save() {
         StringBuilder sb = new StringBuilder();
         for (Job j : outstanding) {
             sb.append(j.in.getAbsolutePath()).append('\t').append(j.look.id).append('\t')
               .append(j.grain).append('\t').append(j.out.getAbsolutePath()).append('\t')
-              .append(j.restores).append('\t').append(j.wbMode).append('\n');
+              .append(j.restores).append('\t').append(j.wbMode).append('\t').append(j.bwFilter).append('\t').append(j.crop).append('\n');
         }
         // apply(): written in the background, in order (never blocks a thread holding this lock).
         try { prefs.edit().putString(KEY, sb.toString()).apply(); } catch (Throwable ignored) {}
@@ -112,6 +116,8 @@ public final class JobQueue {
             Job j = new Job(in, o, lk, g);
             j.restores = r + 1;
             try { j.wbMode = p.length > 5 ? Math.max(0, Math.min(2, Integer.parseInt(p[5].trim()))) : 0; } catch (NumberFormatException ignored) {}
+            try { j.crop = p.length > 7 ? Math.max(0, Math.min(300, Integer.parseInt(p[7].trim()))) : 0; } catch (NumberFormatException ignored) {}
+            try { j.bwFilter = p.length > 6 ? Math.max(0, Math.min(BwFilter.NAMES.length - 1, Integer.parseInt(p[6].trim()))) : 0; } catch (NumberFormatException ignored) {}
             out.add(j);
         }
         prefs.edit().remove(KEY).commit();
@@ -147,6 +153,19 @@ public final class JobQueue {
             w.write(line + "\n");
             w.close();
         } catch (Throwable ignored) {
+        }
+    }
+
+    /** What a folder holds, names and sizes (for LOG.TXT). */
+    private static String listing(File dir) {
+        try {
+            File[] fs = dir.listFiles();
+            if (fs == null) return "unreadable";
+            StringBuilder sb = new StringBuilder();
+            for (File f : fs) sb.append(sb.length() > 0 ? " " : "").append(f.getName()).append('=').append(f.length());
+            return fs.length + " files" + (sb.length() > 0 ? " [" + (sb.length() > 300 ? sb.substring(0, 300) + "..." : sb) + "]" : "");
+        } catch (Throwable t) {
+            return t.toString();
         }
     }
 
@@ -193,12 +212,17 @@ public final class JobQueue {
                         Native.setHalation(job.look.halation);
                         Native.setGrainTop(job.look.grainTop);
                         Native.setGrainSize(job.look.grainSize);
+                        Native.setCrop(job.crop);
                         byte[] lut = looks.lut(job.look);
                         if (job.wbMode > 0 && job.look.wb > 0) {
                             // White balance: Film (0.64): the film's cast put back from what auto chose (FilmBalance)
                             FilmBalance.Result fb = FilmBalance.apply(lut, job.in, job.look.filmK(job.in.getAbsolutePath()), job.wbMode == 1 ? job.look.wbShare / 100.0 : 0, job.look.wbRed / 100.0);
                             if (fb.lut != null) lut = fb.lut;
                             wbNote = fb.note;
+                        }
+                        if (BwFilter.applies(job.bwFilter, job.look.id, lut)) {   // 0.75: the filter on the lens
+                            lut = BwFilter.apply(lut, job.bwFilter, job.look.id);
+                            wbNote = (wbNote != null ? wbNote + ", " : "") + "filter " + BwFilter.NAMES[job.bwFilter];
                         }
                         err = Native.apply(job.in.getAbsolutePath(), job.out.getAbsolutePath(), lut, 95);
                     }
@@ -208,7 +232,17 @@ public final class JobQueue {
                 if (err != null) break;
                 size = job.out.length();
                 if (size >= MIN_OUTPUT) break;
-                retried += "  (written " + size + " bytes" + (attempt == 0 ? ", converting again)" : ")");
+                // 0.75: the camera can report a just-written file in a new folder as empty for a moment (27 and 28 Nov: the
+                // first conversion into a new day folder, fine on the second try; 30 Nov: all three, both tries, and the
+                // folder left empty, so files this code deleted may have been good). Look again before giving up on it,
+                // and log what the folder holds.
+                for (int look = 0; look < 4 && size < MIN_OUTPUT; look++) {
+                    try { Thread.sleep(400); } catch (InterruptedException e) { break; }
+                    size = new File(job.out.getPath()).length();
+                }
+                if (size >= MIN_OUTPUT) { retried += "  (size showed late)"; break; }
+                retried += "  (written " + size + " bytes, exists " + job.out.exists() + ", folder: " + listing(job.out.getParentFile())
+                        + (attempt == 0 ? ", converting again)" : ")");
                 if (!job.out.delete() && job.out.exists()) { err = "empty file written, cannot delete it"; break; }
                 if (attempt == 1) err = "the converted file came out empty (" + size + " bytes)";
                 else try { Thread.sleep(500); } catch (InterruptedException e) { break; }

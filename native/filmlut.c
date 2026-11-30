@@ -363,6 +363,10 @@ void filmlut_set_grain_top(int amount) { g_gtop = amount < 0 ? 0 : amount > 100 
 /* 0.72: grain size per look, % of the standard (larger = bigger grains). Superia 1600 against Superia 400: "the grains
  * are visibly larger ... that's what really reads as fast film" (outside review). 0 = 100. */
 static int g_gsize = 100;
+/* 0.75: Viewfinder: Frame lines: the converted photo is the centre 1/(g_crop/100) of the frame (140: as a 50 mm frame on
+ * a 35 mm lens). 100 = the whole frame. Its grain is the negative's, enlarged with it: cells across the crop / crop. */
+static int g_crop = 100;
+void filmlut_set_crop(int pct) { g_crop = pct <= 100 ? 100 : pct > 300 ? 300 : pct; }
 void filmlut_set_grain_size(int pct) { g_gsize = pct <= 0 ? 100 : pct < 50 ? 50 : pct > 200 ? 200 : pct; }
 
 /* 0.72, black and white: Delta 3200's bright skies "should still show texture" (outside review of camera frames). */
@@ -514,7 +518,7 @@ static void grain_row_mono(const lut3d *lut, unsigned char *px, unsigned int wid
 {
     const int *tr = lut->gtab[0];
     unsigned int x, size = width > height ? width : height;
-    unsigned int cells = GR_CELLS_MONO * 100 / g_gsize;
+    unsigned int cells = GR_CELLS_MONO * 10000 / (g_gsize * g_crop);   /* = * 100 / g_gsize uncropped */
     unsigned int step = size > cells * 3 / 2 ? (cells << 16) / size : 43690;
     unsigned int step1 = step * GR_OCT_MONO / 10, zstep = step * 2 / 5;
     bs_oct o0, o1, oz;
@@ -560,7 +564,7 @@ static void grain_row_colour(const lut3d *lut, unsigned char *px, unsigned int w
 {
     const int *tr = lut->gtab[0], *tg = lut->gtab[1], *tb = lut->gtab[2];
     unsigned int x, size = width > height ? width : height;
-    unsigned int cells = GR_CELLS_CBS * 100 / g_gsize;
+    unsigned int cells = GR_CELLS_CBS * 10000 / (g_gsize * g_crop);
     /* larger colour grains are smoother: their colour scaled by size^1.5 keeps it in proportion to the brightness grain */
     int chroma = (int)(GR_CHROMA_CBS * (g_gsize / 100.0) * sqrt(g_gsize / 100.0) + 0.5);
     unsigned int step = size > cells * 3 / 2 ? (cells << 16) / size : 43690;
@@ -671,6 +675,8 @@ typedef struct {
     /* 0.56, from halo_prepare() for one output width: where each column falls on the map (the same on every row),
      * and the largest glow and core value of each map row (rows without either are skipped). */
     unsigned int cw;
+    int win;                    /* 0.75: the output is a crop: it covers [wx, wx + ww] x [wy, wy + wh] of the frame (fractions) */
+    float wx, wy, ww, wh;
     int *cx;
     float *cwx, *gmax, *kmax;
 } halo_t;
@@ -703,7 +709,7 @@ static void halo_prepare(halo_t *H, unsigned int width)
     }
     sx = (float)H->w / width;
     for (x = 0; x < width; x++) {                      /* the same expressions as in halo_row() */
-        float fx = ((float)x + 0.5f) * sx - 0.5f;
+        float fx = H->win ? (H->wx + ((float)x + 0.5f) / width * H->ww) * H->w - 0.5f : ((float)x + 0.5f) * sx - 0.5f;
         if (fx < 0) fx = 0;
         if (fx > H->w - 1) fx = (float)(H->w - 1);
         H->cx[x] = (int)fx;
@@ -1094,7 +1100,7 @@ static void halo_row(const halo_t *H, unsigned char *px, unsigned int width, uns
     unsigned int x;
     const float *r0, *r1, *c0, *c1, *k0 = NULL, *k1 = NULL;
     if (!H || !H->g) return;
-    fy = ((float)y + 0.5f) * H->h / out_h - 0.5f;
+    fy = H->win ? (H->wy + ((float)y + 0.5f) / out_h * H->wh) * H->h - 0.5f : ((float)y + 0.5f) * H->h / out_h - 0.5f;
     if (fy < 0) fy = 0;
     if (fy > H->h - 1) fy = (float)(H->h - 1);
     y0 = (int)fy; y1 = y0 + 1 < H->h ? y0 + 1 : y0; wy = fy - y0;
@@ -1117,7 +1123,7 @@ static void halo_row(const halo_t *H, unsigned char *px, unsigned int width, uns
         int x0, x1, k;
         if (tables) { x0 = H->cx[x]; wx = H->cwx[x]; }
         else {
-            float fx = ((float)x + 0.5f) * sx - 0.5f;
+            float fx = H->win ? (H->wx + ((float)x + 0.5f) / width * H->ww) * H->w - 0.5f : ((float)x + 0.5f) * sx - 0.5f;
             if (fx < 0) fx = 0;
             if (fx > H->w - 1) fx = (float)(H->w - 1);
             x0 = (int)fx; wx = fx - x0;
@@ -1382,6 +1388,59 @@ static void extras_free(void)
     g_prev_len = g_thumb_len = 0;
 }
 
+/* 0.75: the crop window of a conversion (g_crop), on the decoder: after jpeg_start_decompress, the centre of the frame,
+ * left edge on an iMCU boundary (libjpeg-turbo widens it to one); rows above it skipped. Read rows y0 .. y0 + h. */
+typedef struct { int on; JDIMENSION y0, h; float fx, fy, fw, fh; } win_t;
+
+static void crop_start(j_decompress_ptr d, win_t *w)
+{
+    JDIMENSION W = d->output_width, Hh = d->output_height, cw, ch, xo, yo;
+    memset(w, 0, sizeof *w);
+    w->h = Hh;
+    if (g_crop <= 100) return;
+    cw = (JDIMENSION)((unsigned long)W * 100 / g_crop);
+    ch = (JDIMENSION)((unsigned long)Hh * 100 / g_crop) & ~7u;
+    if (cw < 64 || ch < 64) return;
+    xo = (W - cw) / 2;
+    yo = (Hh - ch) / 2;
+    jpeg_crop_scanline(d, &xo, &cw);                  /* xo down to an iMCU edge, cw = d->output_width now */
+    if (yo) jpeg_skip_scanlines(d, yo);
+    w->on = 1; w->y0 = yo; w->h = ch;
+    w->fx = (float)xo / W; w->fw = (float)d->output_width / W;
+    w->fy = (float)yo / Hh; w->fh = (float)ch / Hh;
+}
+
+static void halo_window(halo_t *H, const win_t *w)
+{
+    if (!w->on) return;
+    H->win = 1; H->wx = w->fx; H->wy = w->fy; H->ww = w->fw; H->wh = w->fh;
+}
+
+static win_t g_xwin;               /* the window the preview and thumbnail are cut to (extras_build) */
+
+/* The window crop_start() will pick for this file (header only; the same arithmetic, incl. the iMCU widening). */
+static void crop_probe(const char *path, win_t *w)
+{
+    struct jpeg_decompress_struct d;
+    err_mgr e;
+    FILE *f;
+    memset(w, 0, sizeof *w);
+    if (g_crop <= 100 || !(f = fopen(path, "rb"))) return;
+    err_init(&e);
+    d.err = &e.pub;
+    if (setjmp(e.jump)) { jpeg_destroy_decompress(&d); fclose(f); memset(w, 0, sizeof *w); return; }
+    jpeg_create_decompress(&d);
+    jpeg_stdio_src(&d, f);
+    jpeg_read_header(&d, TRUE);
+    d.out_color_space = JCS_RGB;
+    dec_options(&d);
+    jpeg_start_decompress(&d);
+    crop_start(&d, w);
+    jpeg_abort_decompress(&d);
+    jpeg_destroy_decompress(&d);
+    fclose(f);
+}
+
 /* RGB -> JPEG in memory (malloc'd), or NULL. */
 static unsigned char *encode_mem(const unsigned char *rgb, int w, int h, int quality, int h_samp, int v_samp, size_t *len)
 {
@@ -1423,16 +1482,30 @@ static void extras_build(const char *in_path, const lut3d *lut)
     double t0 = tnow();
     extras_free();
     g_prev_s = 0;
-    if (g_no_extras || !(px = filmlut_preview(in_path, PREVIEW_W, PREVIEW_W, &w, &h, msg, sizeof msg))) return;
+    {   /* 0.75: a crop is cut from a larger decode, so the preview keeps its usual size */
+        int pw = g_xwin.on ? PREVIEW_W * g_crop / 100 : PREVIEW_W;
+        if (g_no_extras || !(px = filmlut_preview(in_path, pw, pw, &w, &h, msg, sizeof msg))) return;
+    }
     rgb = (unsigned char *)malloc((size_t)w * h * 3);
     if (!rgb) { free(px); return; }
     for (y = 0; y < w * h; y++) {
         rgb[y * 3] = (unsigned char)(px[y] >> 16); rgb[y * 3 + 1] = (unsigned char)(px[y] >> 8); rgb[y * 3 + 2] = (unsigned char)px[y];
     }
     free(px);
+    if (g_xwin.on) {                                  /* 0.75: cut to the conversion's crop */
+        int cx0 = (int)(g_xwin.fx * w + 0.5f), cy0 = (int)(g_xwin.fy * h + 0.5f);
+        int cw2 = (int)(g_xwin.fw * w + 0.5f), ch2 = (int)(g_xwin.fh * h + 0.5f);
+        if (cx0 + cw2 > w) cw2 = w - cx0;
+        if (cy0 + ch2 > h) ch2 = h - cy0;
+        if (cw2 > 8 && ch2 > 8) {
+            for (y = 0; y < ch2; y++) memmove(rgb + (size_t)y * cw2 * 3, rgb + ((size_t)(y + cy0) * w + cx0) * 3, (size_t)cw2 * 3);
+            w = cw2; h = ch2;
+        }
+    }
     filmlut_lut_rgb(lut, rgb, (unsigned)(w * h));
     memset(&H, 0, sizeof H);
     if (g_halation && glow_build(in_path, &H, g_halation, 1, lut)) {
+        halo_window(&H, &g_xwin);
         halo_prepare(&H, (unsigned)w);
         for (y = 0; y < h; y++) halo_row(&H, rgb + (size_t)y * w * 3, (unsigned)w, (unsigned)h, (unsigned)y);
         halo_free(&H);
@@ -1586,8 +1659,10 @@ static int apply_serial(const char *in_path, const char *out_path,
     char tmp_path[1024];
     jpeg_saved_marker_ptr m;
     int i, rc = 0;
+    win_t win;
 
     msg[0] = 0;
+    memset(&win, 0, sizeof win);
     g_progress = 0;
     g_cancel = 0;
     if (!filmlut_lut_init(&lut, lut_file, lut_len)) { snprintf(msg, msglen, "bad LUT file"); return 1; }
@@ -1637,11 +1712,12 @@ static int apply_serial(const char *in_path, const char *out_path,
     d.out_color_space = JCS_RGB;
     dec_options(&d);
     jpeg_start_decompress(&d);                          /* also initialises SIMD detection on this thread */
+    crop_start(&d, &win);                              /* 0.75: Frame lines */
 
     jpeg_create_compress(&c); c_ok = 1;
     jpeg_stdio_dest(&c, fout);
     c.image_width = d.output_width;
-    c.image_height = d.output_height;
+    c.image_height = win.h;
     c.input_components = 3;
     c.in_color_space = JCS_RGB;
     jpeg_set_defaults(&c);
@@ -1658,8 +1734,9 @@ static int apply_serial(const char *in_path, const char *out_path,
     mpf_marker(&c);
 
     p.width = d.output_width;
-    p.height = d.output_height;
+    p.height = win.h;
     glow_build(in_path, &p.halo, g_halation, 0, &lut);
+    halo_window(&p.halo, &win);
     halo_prepare(&p.halo, d.output_width);
     p.rows_per_slot = d.rec_outbuf_height < 16 ? 16 : d.rec_outbuf_height;
     for (i = 0; i < NSLOT; i++) {
@@ -1677,7 +1754,7 @@ static int apply_serial(const char *in_path, const char *out_path,
     }
 
     /* Decoder loop (this thread). */
-    while (!p.failed && d.output_scanline < d.output_height) {
+    while (!p.failed && d.output_scanline < win.y0 + win.h) {
         slot_t *s = &p.slot[seq % NSLOT];
         int got;
         double t0, t1;
@@ -1691,7 +1768,7 @@ static int apply_serial(const char *in_path, const char *out_path,
         dec_wait += t1 - t0;
 
         got = 0;
-        while (got < p.rows_per_slot && d.output_scanline < d.output_height)
+        while (got < p.rows_per_slot && d.output_scanline < win.y0 + win.h)
             got += jpeg_read_scanlines(&d, s->rows + got, p.rows_per_slot - got);
         dec_busy += tnow() - t1;
         /* libjpeg reports truncated/corrupt data as warnings and pads with grey: refuse instead,
@@ -1721,7 +1798,8 @@ finish:
         else if (setjmp(derr.jump)) { pipe_fail(&p, "jpeg read: ", derr.msg); }
         else {
             jpeg_finish_compress(&c);
-            jpeg_finish_decompress(&d);
+            if (win.on) jpeg_abort_decompress(&d);       /* a crop leaves rows below it unread */
+            else jpeg_finish_decompress(&d);
         }
     }
     if (c_ok) jpeg_destroy_compress(&c);
@@ -1992,7 +2070,9 @@ static int apply_parallel(const char *in_path, const char *tmp_path,
     size_t hdr_len = 0;
     int i;
     double t_dec_end = 0, t_split = 0, t_write = 0;
+    win_t win;
 
+    memset(&win, 0, sizeof win);
     p = (par_t *)calloc(1, sizeof *p);
     if (!p) return 4;
     if (!(fin = fopen(in_path, "rb"))) { free(p); snprintf(msg, msglen, "cannot open %s", in_path); return 2; }
@@ -2014,13 +2094,15 @@ static int apply_parallel(const char *in_path, const char *tmp_path,
     d.out_color_space = JCS_RGB;
     dec_options(&d);
     jpeg_start_decompress(&d);                         /* also initialises SIMD detection on this thread */
+    crop_start(&d, &win);                              /* 0.75: Frame lines */
 
     p->width = d.output_width;
-    p->height = d.output_height;
+    p->height = win.h;
     markers_to_srgb(d.marker_list);                    /* what the LUT gives is sRGB; the thumbnail goes in at the stitch */
     p->markers = d.marker_list;
-    p->units = (int)((d.output_height + 7) / 8);
+    p->units = (int)((p->height + 7) / 8);
     glow_build(in_path, &p->halo, g_halation, 0, p->lut);
+    halo_window(&p->halo, &win);
     halo_prepare(&p->halo, p->width);
     for (i = 0; i < PSLOTS; i++) {
         p->slot[i].rows = (*d.mem->alloc_sarray)((j_common_ptr)&d, JPOOL_IMAGE, d.output_width * 3, 8);
@@ -2032,7 +2114,7 @@ static int apply_parallel(const char *in_path, const char *tmp_path,
         int k, cnt = 0;
         JDIMENSION h = 0;
         for (k = i; k < p->units; k += NENC) {
-            JDIMENSION r = (k == p->units - 1) ? d.output_height - (JDIMENSION)k * 8 : 8;
+            JDIMENSION r = (k == p->units - 1) ? (JDIMENSION)p->height - (JDIMENSION)k * 8 : 8;
             h += r;
             cnt++;
         }
@@ -2066,7 +2148,7 @@ static int apply_parallel(const char *in_path, const char *tmp_path,
         if (p->failed) break;
         t1 = tnow();
         dec_wait += t1 - t0;
-        want = (u == p->units - 1) ? (int)(d.output_height - (JDIMENSION)u * 8) : 8;
+        want = (u == p->units - 1) ? (int)((JDIMENSION)p->height - (JDIMENSION)u * 8) : 8;
         while (got < want) got += jpeg_read_scanlines(&d, s->rows + got, want - got);
         dec_busy += tnow() - t1;
         if (derr.pub.num_warnings > 0) { par_fail(p, "damaged or incomplete JPEG", NULL); break; }
@@ -2084,6 +2166,7 @@ finish:
     t_dec_end = tnow() - t_dec_end;     /* now: encoder tail after the decoder finished */
     if (!p->failed && d_ok) {
         if (setjmp(derr.jump)) par_fail(p, "jpeg read: ", derr.msg);
+        else if (win.on) jpeg_abort_decompress(&d);     /* a crop leaves rows below it unread */
         else jpeg_finish_decompress(&d);
     }
 
@@ -2214,6 +2297,7 @@ static int apply_any(const char *in_path, const char *out_path,
     extras_free();
     g_prev_s = 0;
     g_prev_planned = !g_no_extras;
+    crop_probe(in_path, &g_xwin);                     /* 0.75: where the crop falls, for the preview and thumbnail */
     if (g_prev_planned) extras_start(in_path, &lut);
     rc = g_force_serial ? 4 : apply_parallel(in_path, tmp_path, &lut, quality, msg, msglen);
     extras_wait();                    /* before the fallback: apply_serial() puts the thumbnail in at the start */
