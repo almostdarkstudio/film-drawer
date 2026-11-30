@@ -51,7 +51,7 @@ ultramax    45  wb=5500:65
 colorplus   40  wb=5500:65
 ektar100    15  wb=5500:65
 ## Cinema | Cine
-almostdark  35  100  25  wb=3200:65
+almostdark  55  100  25  wb=3200:65  gsize=115
 vision500t  35  wb=3200:65
 vision250d  30  wb=5500:65
 cs800t      58   100  80   -1  wb=3200:65  gtop=100

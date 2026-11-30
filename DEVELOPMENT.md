@@ -947,3 +947,7 @@ house frame (DSC02166) was the one that worked.
   saturation 0.35-0.70 up) 18% less chroma: sunlit foliage 0.71 -> 0.62 and 0.65 -> 0.57 (camera 0.82 / 0.73);
   night frames change by under 0.05 levels on average. Shadows kept neutral: the user's edits have neutral blacks, and
   the slate-blue night the review liked comes from the film white balance (3200 K), not the grade.
+- Grain 35 -> 55, size 115 (the user). At 35 it barely showed against the user's ECN-2 edits: dark-tone residual at
+  2400 px 3.5-5.0 in the edits (lab scans add their own), 1.5 at 35, 1.7 at 55 (camera noise alone 1.3). 55 puts it
+  level with 800T (58), reading as cinema grain rather than noise; size 115 for the clumpier texture of the scans
+  (same residual as 55 at 100: bigger grains, not more).
