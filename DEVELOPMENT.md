@@ -1102,3 +1102,18 @@ house frame (DSC02166) was the one that worked.
   the finished file before it is closed (also after the preview is appended), and the folder after the rename.
   Errors ignored; a no-op on the PC test build. The pixels are unchanged. Not proven to be the cause: the user chose to
   ship it rather than first reproduce the loss by switching the camera off right after "Developed".
+
+## 0.78: Send to phone
+- Sony's phone app is slow and unpredictable, and only sees DCIM, so it cannot send Film Drawer's photos at all (the user).
+  Research on a branch (wifi-research, docs/research/WIFI.md): three probes on the a7R II showed an app can run Wi-Fi
+  Direct (getSystemService("wifip2p") = Sony's WifiP2pExtManager; the radio must be switched on first with
+  WifiManager; then createGroup makes the camera's own DIRECT- network, which a phone joins).
+- WifiShare.java: C1 in the gallery opens Send to phone: the camera's network (name, passphrase, address on screen) and
+  a read-only page on port 8080: the converted photos (Photos.allOutputs, newest first), each with its embedded MPF
+  preview (from the last 280 KB of the file), tap for the full photo. Files only by their number in that list, only GET.
+  Any button (or leaving the app) stops it: server closed, group removed, Wi-Fi Direct off, the radio back as it was.
+- On the camera: a full photo in a few seconds; saved from the browser; the camera stayed awake (the same APO/NO
+  signal as conversions while the screen is open); restarting works. Two fixes on the way: a group left by an earlier
+  run made the next start "busy" (now removed first), and closing a connection with the request unread reset it and the
+  browser showed a blank page (now the whole request is read and the socket closed gently).
+- New permissions: ACCESS_WIFI_STATE, ACCESS_NETWORK_STATE, CHANGE_WIFI_STATE, INTERNET (local only: the camera's own network).

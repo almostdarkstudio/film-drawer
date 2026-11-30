@@ -42,6 +42,10 @@ several looks have changed: see the [releases](../../releases).
   bright lines round the centre of the frame, the rest of the view still clear. You see what
   is about to come into the frame, and photos taken this way are converted cropped to the lines (about a 40 mm frame on
   a 35 mm lens; the original is never cropped).
+- **Send to phone** (press C1 while looking at your photos): the camera starts its own Wi-Fi network; join it on your
+  phone and open the address shown, and your converted photos are there in the browser, newest first, to save. No app
+  needed, and it works where Sony's phone app cannot (Sony's app only sees the camera's own photos, not Film Drawer's).
+  Only your converted photos are shown, and only while that screen is open.
 - **Film mode** (MENU > Film mode): load a roll of one film, 24 or 36 frames, and shoot it like film. The film, grain,
   base style and size are fixed for the roll, there is no review, and PLAY is off. When the roll is finished (or you
   rewind it), it is developed and the whole roll comes back at once. You choose the film before you shoot, not after,
