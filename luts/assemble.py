@@ -9,6 +9,15 @@ from pathlib import Path
 import numpy as np
 
 
+def almostdark_grade(cube):
+    """almostdark.py's grade_built (loaded by path: python -I does not put this folder on sys.path)."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("almostdark", Path(__file__).with_name("almostdark.py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod.grade_built(cube)
+
+
 def table(path):
     rows = {}
     for line in Path(path).read_text(encoding="utf-8").splitlines():
@@ -473,6 +482,10 @@ def main(luts, dest):
             n = raw[4]
             cube = np.frombuffer(raw[5:], np.uint8).reshape(n, n, n, 3)
             raw = raw[:5] + apply_tweaks(cube, tweaks[lid]).tobytes()
+        if lid == "almostdark":
+            # 0.73: its grade comes after the tweaks (the floor), as the shipped asset was made
+            n = raw[4]
+            raw = raw[:5] + almostdark_grade(np.frombuffer(raw[5:], np.uint8).reshape(n, n, n, 3)).tobytes()
         (dest / f"{lid}.lut").write_bytes(raw)
         # looks.txt: id|TAG|Name|grain|halation|group|sharpness (camera sharpness -3..3 while shooting)|white balance K (0: camera)
         lines.append(f"{lid}|{tag}|{name}|{grain[lid]}|{halation[lid]}|{group[lid]}|{sharp[lid]}|{wb[lid]}|{gtop[lid]}|{gsize[lid]}")

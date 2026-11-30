@@ -1,7 +1,7 @@
 """Almost Dark: a low-light "cine" look by Almost Dark Studio. Part of Film Drawer (MIT licence).
 
 Usage: python -I almostdark.py <vision500t.lut> <almostdark.lut>
-       python -I almostdark.py --grade <almostdark.lut> <out.lut>   (the 0.73 grade alone, on an already built LUT)
+(writes the look before its grade: assemble.py applies grade() after tweaks.txt, see grade_built)
 
 Derived from the Vision3 500T look (EmulsionPresets by peva3, MIT). It is not an emulation of a stock.
 Vision3 500T's tones are kept (its shadows already fall to black like the photographer's own edits), with
@@ -52,7 +52,7 @@ def almostdark(c):
     out = np.clip(out, 0, 1)
     fl = 7 / 255.
     L2 = (out @ W)[..., None]
-    return grade(np.clip(out + (np.sqrt(L2 ** 2 + fl ** 2) - L2), 0, 1))
+    return np.clip(out + (np.sqrt(L2 ** 2 + fl ** 2) - L2), 0, 1)
 
 
 def smoothstep(e0, e1, x):
@@ -122,19 +122,16 @@ def main(src, dst):
     print(f"wrote {dst} (max grid step {step})")
 
 
-def grade_only(src, dst):
-    raw = open(src, "rb").read()
-    n = raw[4]
-    cube = np.frombuffer(raw[5:], np.uint8).reshape(n, n, n, 3).astype(np.float64) / 255
-    data = np.clip(np.rint(grade(cube) * 255), 0, 255).astype(np.uint8)
-    assert data.shape == cube.shape
-    with open(dst, "wb") as f:
-        f.write(raw[:5] + data.tobytes())
-    print(f"wrote {dst}")
+def grade_built(cube):
+    """The 0.73 grade on the look as built (uint8 cube, after tweaks.txt; called by assemble.py). The grade comes last,
+    after the floor tweak, as the shipped 0.73 asset was made; run once only (a second pass grades it twice)."""
+    out = np.clip(np.rint(grade(cube.astype(np.float64) / 255) * 255), 0, 255).astype(np.uint8)
+    step = max(int(np.abs(np.diff(out.astype(int), axis=a)).max()) for a in range(3))
+    print(f"almostdark: graded (max grid step {step})")
+    return out
 
 
 if __name__ == "__main__":
-    if sys.argv[1] == "--grade":
-        grade_only(*sys.argv[2:4])
-    else:
-        main(*sys.argv[1:3])
+    if len(sys.argv) != 3:
+        raise SystemExit(__doc__.split("\n\n")[1])
+    main(*sys.argv[1:3])

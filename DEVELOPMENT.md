@@ -910,8 +910,9 @@ house frame (DSC02166) was the one that worked.
 - On the winter night frames, film white balance on: below 25 24-46% -> 41-60%, median 28-44 -> 19-31, lamplit
   saturation up to 0.41. Max grid step 20 -> 35 (the chroma gain; shipped looks go
   to 90), no banding seen on lamplit stone at 100%.
-- The asset was made with `almostdark.py --grade` on the 0.72 asset (out-emulsion / out-original are not on this Mac);
-  a full rebuild runs the grade before the tweaks' floor instead of after it, a difference only in the deepest blacks.
+- The asset was made by grading the 0.72 asset (out-emulsion / out-original are not on this Mac), so after the
+  tweaks' floor. assemble.py now does the same (`grade_built`, after tweaks.txt; almostdark.py writes the look before
+  its grade): a full rebuild gives the shipped 0.73 asset byte for byte, and the other 40 looks are unchanged.
 - Skin "quite yellow" (the user): the lamplight boost reached skin (hue ~6-34 overlaps lamplit stone ~25-45). Boost
   now from hue 20-38, the shift toward gold only from 30-42, and 70% less on bright tones (daylight skin, L 0.45-0.85).
   Sunlit skin (DSC09071) hue 34.4 -> 30.4 (camera 27.5), saturation 0.39 -> 0.31; lamplit saturation 0.36 -> 0.33.
@@ -951,3 +952,17 @@ house frame (DSC02166) was the one that worked.
   2400 px 3.5-5.0 in the edits (lab scans add their own), 1.5 at 35, 1.7 at 55 (camera noise alone 1.3). 55 puts it
   level with 800T (58), reading as cinema grain rather than noise; size 115 for the clumpier texture of the scans
   (same residual as 55 at 100: bigger grains, not more).
+- Code review of the branch:
+  - The white-hot core lift (halo_row, `kc * ks`) ignored the daylight gate: by day Almost Dark lifted clipped skies and
+    fur toward white, up to 31%. A mild glow's core lift now follows its glow (night only). High-key daylight frames:
+    pixels lifted by more than 4 against no glow 1.5% -> 0.
+  - `m *= ...` also reduced the "not on the source cells" mask (`w = g (1 - m)`): snow and walls next to a lamp got the
+    glow and its HAL_COL pull. The gate now applies to the glow's light only; m is kept for the mask.
+  - Lamps clipped in one channel only (sodium) give no glow below HAL_MILD_HI. Counting them too (brightest channel
+    clipped, saturation 0.15-0.35 up) made lamplit walls sources: tungsten interiors glowed over 13-31% of the frame
+    (was 0-7%). Left as is; the night set glows as reviewed (amount within 0.02 levels).
+  - The chroma boost can take a channel past 1 before the clip (343 of 35,937 entries, at most 6/255): left, too small
+    to see in a reviewed look. assemble.py prints the grade's grid step (35).
+  - `--grade` removed (it could grade a graded LUT twice); almostdark.py prints its usage when run without arguments;
+    `dmild` declared with the block's other variables.
+  - 50D and 800T byte-identical on all 34 test-set frames.

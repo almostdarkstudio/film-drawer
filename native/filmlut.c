@@ -851,7 +851,7 @@ static int halo_build(const char *path, halo_t *H, int strength, int use_preview
     fclose(f);
     {
         size_t n = (size_t)H->w * H->h, i;
-        float ev, day = 1.0f, A1, A2, A3;
+        float ev, day = 1.0f, A1, A2, A3, dmild;
         int r1 = (int)(H->w / HAL_R1 + 0.5f), r2 = (int)(H->w / HAL_R2 + 0.5f), r3 = (int)(H->w / HAL_R3 + 0.5f), r;
         if (r1 < 1) r1 = 1;
         if (r2 < 2) r2 = 2;
@@ -863,7 +863,7 @@ static int halo_build(const char *path, halo_t *H, int strength, int use_preview
         if (!t || !w || !mid || !tmp) { free(t); free(w); free(mid); free(tmp); free(m); free(km); return 0; }
         /* 0.73: a mild glow (Almost Dark, 25) is a night effect: none of the daylight trace below HAL_MILD_LO, all of it
          * from HAL_MILD_HI (50D 50, 800T 80 unchanged). By day Almost Dark's 10% bled round white fur (review). */
-        float dmild = smooth01(HAL_MILD_LO, HAL_MILD_HI, (float)strength);
+        dmild = smooth01(HAL_MILD_LO, HAL_MILD_HI, (float)strength);
         if (photo_ev(path, &ev)) {             /* no EXIF: night */
             day = (HOT_EV_NONE - ev) / (HOT_EV_NONE - HOT_EV_FULL);
             day = day < 0 ? 0 : day > 1 ? 1 : day;
@@ -875,10 +875,14 @@ static int halo_build(const char *path, halo_t *H, int strength, int use_preview
         A3 = 6.2832f * 3.0f * ((2 * r3 + 1) * (2 * r3 + 1) - 1) / 12.0f;
         /* 0.73: and its light comes only from white-hot sources (lamps, clipped in every channel): near-white snow
          * (L 0.75-0.85) counted as a source and laid a red-orange veil over whole snowfields, lilac on cool snow
-         * (review). Full-strength glows (50D, 800T) keep every near-white source. */
-        if (dmild < 1.0f)
-            for (i = 0; i < n; i++) m[i] *= dmild + (1.0f - dmild) * km[i];
-        for (i = 0; i < n; i++) mid[i] = m[i] * (1.0f + HAL_HOT * day * km[i]);
+         * (review). Full-strength glows (50D, 800T) keep every near-white source. (Counting lamps clipped in one
+         * channel too, for sodium: lamplit walls counted as well, and tungsten interiors glowed over a third of the
+         * frame.) m itself is kept: the glow still stays off every bright cell (w below), snow next to a lamp too. */
+        for (i = 0; i < n; i++) {
+            float src = m[i];
+            if (dmild < 1.0f) src *= dmild + (1.0f - dmild) * km[i];
+            mid[i] = src * (1.0f + HAL_HOT * day * km[i]);
+        }
         memcpy(t, mid, n * sizeof(float));
         memcpy(w, mid, n * sizeof(float));
         box_blur(t, tmp, H->w, H->h, r1);
@@ -898,6 +902,11 @@ static int halo_build(const char *path, halo_t *H, int strength, int use_preview
         r = H->w / 400; if (r < 1) r = 1;
         box_blur(km, tmp, H->w, H->h, r);
         for (i = 0; i < n; i++) km[i] = km[i] > 1 ? 1 : km[i];
+        /* 0.73: a mild glow lifts white-hot cores at night only, as its glow (by day it rimmed clipped skies and fur) */
+        if (dmild < 1.0f) {
+            float kd = day + (1.0f - day) * dmild;
+            for (i = 0; i < n; i++) km[i] *= kd;
+        }
         free(tmp);
         free(m);
         H->g = w;
