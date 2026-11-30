@@ -13,6 +13,8 @@
 # Metropolis (85%), Aerochrome (our own, aerochrome.py), Pan F Plus 50.
 # Strengths from the look review on skin/sky/sunset/night test photos (2026-11-23): Portra, Superia,
 # the Kodak slide films, Astia and Polaroid were the right character but overdone.
+# (0.74: a fourth value, wb=3200:65:0:5500, is a tungsten look's balance in daylight, the 85 filter cinematographers
+# use by day: from the photo's exposure, none up to EV 8, all from 9.5; Almost Dark only, 800T and 500T keep their blue)
 # wb=<kelvin>:<lab %>[:<red push %>] (0.64) for Controls > White balance (opt-in; every look was tuned on the camera's auto white
 # balance). The film's own balance: tungsten 3200 K, daylight cine and slide 5500 K. Applied at conversion: the JPEG
 # records what auto chose (FilmBalance.java); Film (full) puts back all of the film's cast, Film puts back what a lab
@@ -51,7 +53,7 @@ ultramax    45  wb=5500:65
 colorplus   40  wb=5500:65
 ektar100    15  wb=5500:65
 ## Cinema | Cine
-almostdark  55  100  25  wb=3200:65  gsize=115
+almostdark  55  100  25  wb=3200:65:0:5500  gsize=115
 vision500t  35  wb=3200:65
 vision250d  30  wb=5500:65
 cs800t      58   100  80   -1  wb=3200:65  gtop=100

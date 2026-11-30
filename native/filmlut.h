@@ -29,6 +29,10 @@ void filmlut_lut_argb(const lut3d *l, const int *src, int *dst, unsigned int cou
 int filmlut_is_adobe(const char *path);
 unsigned char *filmlut_lut_adobe(const unsigned char *lut_file, size_t lut_len);
 
+/* 0.74: the scene's exposure value at ISO 100 from the JPEG's EXIF (exposure time, f-number, ISO): 1 if found.
+ * Night streets are EV 0-7, lit interiors 4-8, daylight 9.5 and up (the daylight filter of tungsten looks). */
+int filmlut_photo_ev(const char *path, float *ev);
+
 /* Applies a FLUT 3D LUT to in_path and writes out_path (via a .TMP file next to it).
  * Uses 4 threads. Returns 0 on success; otherwise writes a reason into msg.
  * Never modifies in_path. One conversion at a time. */

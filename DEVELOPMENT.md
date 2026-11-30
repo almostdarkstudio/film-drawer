@@ -966,3 +966,23 @@ house frame (DSC02166) was the one that worked.
   - `--grade` removed (it could grade a graded LUT twice); almostdark.py prints its usage when run without arguments;
     `dmild` declared with the block's other variables.
   - 50D and 800T byte-identical on all 34 test-set frames.
+
+## 0.74: Almost Dark, cinematic by day
+- "The darkness is a little linear ... digital you see down dark tunnels as grey ... but a dark image doesn't preserve
+  enough of the core subject" (the user). 0.73's pull was strongest at camera grey ~48 and still -7 at 96 (faces), while
+  grey 16-24 barely moved. Now a toe from the floor to L 0.45 (cubic, slope 0.15 rising to 1) takes the deep shadows
+  to black, and 0.73's pull keeps the subject's surroundings dark but eases off from L 0.30 to 0.42; the darker of the
+  two. Camera grey 16 / 32 / 48 / 64 / 80 / 96 -> 14 / 23 / 38 / 56 / 79 / 104 (0.73: 18 / 25 / 38 / 56 / 77 / 98).
+  The toe alone (subject surroundings lifted, colour drained from the falling shadows) "reduced the pop": chroma now
+  falls with the square root of the darkening, and shadow colour is back to 0.73's.
+- Portraits "don't look cinematic as such" (the user). Measured on a daylight portrait: forehead camera 225/195/184 ->
+  228/213/223 (lavender), background 229/224/216 -> 213/233/250 (cyan): a tungsten film shot by day without the 85
+  filter. Three changes:
+  - A print's shoulder from L 0.70: white 251 -> 237, camera grey 191 / 223 -> 208 / 226.
+  - Bright skin (hue ~0-40, saturation 0.08-0.80, L 0.40-0.60 up) 6% denser, 15% less chroma.
+  - Daylight balance: looks.txt white balance takes a fourth value, the film's balance by day (`wb=3200:65:0:5500`,
+    Almost Dark only: 800T and 500T going blue by day is part of those films). Looks.filmK() reads the photo's
+    exposure (Native.photoEv, the EXIF reading halation already used): 3200 K up to EV 8, 5500 K from 9.5. The test
+    set: night, dusk and lit interiors EV -1.8 to 7.8, daylight 9.6 (a shaded portrait) to 15.3, so none in between.
+    The portrait: forehead 227/198/177, background 230/223/204.
+- Only almostdark.lut and its looks.txt line change; the other 40 looks rebuild byte for byte.

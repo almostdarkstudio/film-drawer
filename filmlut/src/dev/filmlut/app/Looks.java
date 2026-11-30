@@ -9,7 +9,7 @@ import java.io.InputStreamReader;
 import java.util.ArrayList;
 import java.util.List;
 
-/** The film looks bundled in assets/luts (looks.txt: id|TAG|Name|grain|halation|group|sharpness|white balance K:lab %:red push %|grain top|grain size %). */
+/** The film looks bundled in assets/luts (looks.txt: id|TAG|Name|grain|halation|group|sharpness|white balance K:lab %:red push %[:daylight K]|grain top|grain size %). */
 public final class Looks {
     public static final class Look {
         public final String id, tag, name;
@@ -23,10 +23,27 @@ public final class Looks {
         public int grainSize;            // grain size, % of the standard (0 = 100; looks.txt field 10)
         public int grainTop;             // colour grain kept in light tones, 0..100 (fast and pastel stocks; looks.txt field 9)
         public int wbRed;                // % push of the cast put back towards amber (FilmBalance redPush; Portra 100)
+        public int wbDay;                // 0.74: tungsten looks in daylight, kelvin (the 85 filter); 0 = none
         private byte[] lut;
         private Look original;           // in Favourites: the look in its own group
 
         public boolean isFavourite() { return original != null; }
+
+        /**
+         * The film's balance for this photo (White balance: Film). 0.74: a tungsten look with a daylight balance (wbDay)
+         * gets it in daylight, as a cinematographer puts an 85 filter on tungsten film by day: without it, faces went
+         * lavender and backgrounds cyan (Almost Dark). From the photo's exposure: none up to EV 8 (night, dusk, lit
+         * interiors: the test set's are 7.8 and under), all from 9.5 (daylight, shade included: 9.6 and up).
+         */
+        public int filmK(String path) {
+            if (wbDay <= 0 || wbDay == wb) return wb;
+            float ev;
+            try { ev = Native.photoEv(path); } catch (Throwable t) { return wb; }
+            if (Float.isNaN(ev)) return wb;
+            double t = Math.max(0, Math.min(1, (ev - 8.0) / 1.5));
+            t = t * t * (3 - 2 * t);
+            return (int) Math.round(wb + (wbDay - wb) * t);
+        }
 
         /** The same look, as a member of Favourites. */
         private Look asFavourite() {
@@ -35,6 +52,7 @@ public final class Looks {
             f.wb = wb;
             f.wbShare = wbShare;
             f.wbRed = wbRed;
+            f.wbDay = wbDay;
             f.grainTop = grainTop;
             f.grainSize = grainSize;
             f.original = this;
@@ -100,6 +118,7 @@ public final class Looks {
                     lk.wb = kelvin(k[0]);
                     try { lk.wbShare = k.length > 1 ? Math.max(0, Math.min(100, Integer.parseInt(k[1].trim()))) : 65; } catch (NumberFormatException e) { lk.wbShare = 65; }
                     try { lk.wbRed = k.length > 2 ? Math.max(0, Math.min(150, Integer.parseInt(k[2].trim()))) : 0; } catch (NumberFormatException e) { lk.wbRed = 0; }
+                    lk.wbDay = k.length > 3 ? kelvin(k[3]) : 0;      // 0.74: ":<daylight K>"
                 }
                 lk.grainTop = num(p, 8);                         // 0.70: colour grain kept in light tones
                 if (p.length > 9) {                              // 0.72: grain size %

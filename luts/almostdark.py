@@ -63,12 +63,25 @@ def smoothstep(e0, e1, x):
 def grade(c):
     """0.73: the graded-for-film step (see the top). c: RGB 0..1, the look before it."""
     L = (c @ W)[..., None]
-    fl = .05
+    # 0.74: the shadows fall off into black; the subject keeps its light. A toe from the floor (fl) to k: slope s0 at
+    # the floor rising to 1 at k (cubic Hermite), nothing above k. Camera grey 16 / 32 / 48 / 64 / 96 -> 14 / 23 / 39 /
+    # 59 / 104 (0.72 19 / 35 / 51 / 69 / 105). 0.73 pulled the low mids down instead, most at L ~0.2 and still -7 at
+    # camera grey 96, and eased it near the floor: "the darkness is a little linear ... digital you see down dark
+    # tunnels as grey ... but a dark image doesn't preserve enough of the core subject" (the user).
+    fl, k, s0 = .05, .45, .15
+    u = np.clip((L - fl) / (k - fl), 0, 1)
+    h = s0 * u + (2 - 2 * s0) * u ** 2 + (s0 - 1) * u ** 3
+    toe = np.where(L < fl, L, np.where(L < k, fl + (k - fl) * h, L))
+    # "it seems to be reducing the pop" (the user, of the toe alone): the surroundings of a lit subject (camera grey
+    # 48-80) came back up, so the subject stood out less, and the falling shadows lost their colour. So the darker of
+    # the toe and 0.73's low-mid pull, the pull eased off from L 0.30 to 0.42 (camera grey ~80-100: faces keep their
+    # light): grey 16 / 32 / 48 / 64 / 80 / 96 -> 14 / 23 / 38 / 56 / 79 / 103; and the colour kept as they fall
+    # (chroma by the square root of the darkening, not all of it).
     x = np.clip((L - fl) / (1 - fl), 0, 1)
-    # low mids down, most at L ~0.2 (-14/255); eased near the floor, so very dark frames keep their toe (review: an
-    # underexposed night frame went almost all black, hedge and branches lost)
-    L2 = np.clip(L - .82 * x * (1 - x) ** 5 * smoothstep(.04, .17, L), 0, 1)
-    c = np.clip(c * np.where(L > 1e-4, L2 / np.maximum(L, 1e-4), 1), 0, 1)
+    pull = L - .82 * x * (1 - x) ** 5 * smoothstep(.04, .17, L) * (1 - smoothstep(.30, .42, L))
+    L2 = np.minimum(toe, pull)
+    f = np.where(L > 1e-4, L2 / np.maximum(L, 1e-4), 1)
+    c = np.clip(L2 + (c - L) * np.sqrt(f), 0, 1)
     L = (c @ W)[..., None]
     mx, mn = c.max(-1), c.min(-1)
     d = np.maximum(mx - mn, 1e-6)
@@ -108,6 +121,28 @@ def grade(c):
     k = smoothstep(.35, .60, L) * (1 - smoothstep(.25, .50, s2)) * smoothstep(-.02, .10, r - np.maximum(g, b))
     tgt = b + .36 * (r - b)
     c[..., 1] = g + k * np.maximum(tgt - g, 0)
+    # 0.74: portraits "don't look cinematic as such, the night scenes fare better" (the user). By day the look ran
+    # nearly straight up to white (hard, blown backgrounds) with bright, saturated skin, like a camera's vivid mode.
+    # Bright skin (hue ~0-40, not near-white nor strongly coloured, L 0.40-0.60 up): 6% denser, 15% less chroma.
+    # Night lamplit stone is darker than this and barely moves.
+    c = np.clip(c, 0, 1)
+    r, g, b = c[..., 0], c[..., 1], c[..., 2]
+    mx, mn = c.max(-1), c.min(-1)
+    d = np.maximum(mx - mn, 1e-6)
+    h = np.where(mx == r, ((g - b) / d) % 6, np.where(mx == g, (b - r) / d + 2, (r - g) / d + 4)) * 60
+    h = np.where(h > 180, h - 360, h)
+    s2 = (mx - mn) / np.maximum(mx, 1e-3)
+    L = (c @ W)[..., None]
+    sk = (smoothstep(-15, 0, h) * (1 - smoothstep(38, 55, h)) * smoothstep(.08, .18, s2) * (1 - smoothstep(.55, .80, s2))
+          * smoothstep(.40, .60, L[..., 0]))[..., None]
+    c = (L + (c - L) * (1 - .15 * sk)) * (1 - .06 * sk)
+    # A print's shoulder: from L 0.70 (camera grey ~180) the tones roll off, white to ~240 instead of 251, colour with
+    # them, so skies and sunlit skin no longer run hard into white.
+    L = (c @ W)[..., None]
+    s, a = .70, .20
+    t = np.clip((L - s) / (1 - s), 0, 1)
+    L2 = np.where(L > s, s + (1 - s) * t * (1 - a * t), L)
+    c = c * np.where(L > 1e-4, L2 / np.maximum(L, 1e-4), 1)
     return np.clip(c, 0, 1)
 
 

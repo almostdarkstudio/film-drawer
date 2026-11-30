@@ -276,6 +276,11 @@ static int photo_ev(const char *path, float *ev)
     return ok;
 }
 
+int filmlut_photo_ev(const char *path, float *ev)
+{
+    return photo_ev(path, ev);
+}
+
 static void markers_to_srgb(jpeg_saved_marker_ptr m)
 {
     for (; m; m = m->next)

@@ -1851,7 +1851,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
         if (wbMode > 0 && lk.wb > 0) {
             key = path + "|" + lk.id + "|" + wbMode;
             if (!key.equals(fbKey)) {
-                FilmBalance.Result fb = FilmBalance.apply(lut, photo, lk.wb, wbMode == 1 ? lk.wbShare / 100.0 : 0, lk.wbRed / 100.0);
+                FilmBalance.Result fb = FilmBalance.apply(lut, photo, lk.filmK(path), wbMode == 1 ? lk.wbShare / 100.0 : 0, lk.wbRed / 100.0);
                 fbBytes = fb.lut;
                 fbKey = key;
             }

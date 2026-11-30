@@ -130,6 +130,17 @@ static jboolean j_is_adobe(JNIEnv *env, jclass cls, jstring jpath)
     return r ? JNI_TRUE : JNI_FALSE;
 }
 
+/* 0.74: the photo's exposure value (EXIF), NaN if it has none */
+static jfloat j_photo_ev(JNIEnv *env, jclass cls, jstring jpath)
+{
+    const char *path = (*env)->GetStringUTFChars(env, jpath, NULL);
+    float ev = 0;
+    int r = path ? filmlut_photo_ev(path, &ev) : 0;
+    (void)cls;
+    if (path) (*env)->ReleaseStringUTFChars(env, jpath, path);
+    return r ? ev : (jfloat)(0.0 / 0.0);
+}
+
 static jbyteArray j_adobe_lut(JNIEnv *env, jclass cls, jbyteArray jlut)
 {
     jsize len;
@@ -147,6 +158,7 @@ static jbyteArray j_adobe_lut(JNIEnv *env, jclass cls, jbyteArray jlut)
 
 static const JNINativeMethod methods[] = {
     { "isAdobe",  "(Ljava/lang/String;)Z",                                       (void *)j_is_adobe },
+    { "photoEv",  "(Ljava/lang/String;)F",                                       (void *)j_photo_ev },
     { "adobeLut", "([B)[B",                                                      (void *)j_adobe_lut },
     { "apply",    "(Ljava/lang/String;Ljava/lang/String;[BI)Ljava/lang/String;", (void *)j_apply },
     { "progress", "()I",                                                         (void *)j_progress },

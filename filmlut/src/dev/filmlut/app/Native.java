@@ -53,6 +53,9 @@ public final class Native {
      */
     public static native boolean previewHalation(String path, int[] px, int offset, int w, int h, int strength, byte[] lut);
 
+    /** The photo's scene exposure value at ISO 100 from its EXIF, or NaN (0.74: the daylight filter of tungsten looks). */
+    public static native float photoEv(String path);
+
     /** True if the photo is Adobe RGB (apply() handles that itself; previews use adobeLut). */
     public static native boolean isAdobe(String path);
 
