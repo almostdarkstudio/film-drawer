@@ -27,7 +27,7 @@ several looks have changed: see the [releases](../../releases).
   sized to the photo and with its own grain in each colour layer;
   CineStill 800T is tuned against real scans, with the red-orange halation around lights; 50D has a gentler one.
   **Almost Dark**, in Cinema, is the studio's own low-light look, Vision3 500T as it looks once graded for a film:
-  punchy, deep blacks, golden lamplight and a faint warm glow on the lamps.
+  punchy, deep blacks, golden lamplight and a faint warm glow round bright lamps at night.
 - Shoot inside the app. The conversion runs in
   the background (about 20-40 s per photo at JPEG size M on an a7R II, CineStill 800T the longest). When it is done,
   "Developed" and the film's name show for a moment. A quick review of each photo in its look is in Controls (off by default).

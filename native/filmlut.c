@@ -2437,11 +2437,13 @@ int *filmlut_preview_abortable(const char *path, int max_w, int max_h, int *out_
 
 /* ---- public: halation on a preview ----------------------------------- */
 
-/* The highlight map depends only on the photo (not the look), so the last one is kept: scrolling
- * looks on the same photo costs only the cheap per-pixel blend. Preview thread only. */
-static char g_ph_path[1024];
-static int g_ph_bs;                 /* the strength the cached map was built at (100 or a mild one) */
-static halo_t g_ph;
+/* The highlight map depends on the photo and, below HAL_MILD_HI, on the strength (0.73: a mild glow is lamps only,
+ * none by day), so the last one of each kind is kept: [0] full (built at 100), [1] mild (at the look's strength).
+ * Scrolling looks on the same photo, Almost Dark and 800T included, costs only the cheap per-pixel blend. Preview
+ * thread only. */
+static char g_ph_path[2][1024];
+static int g_ph_bs[2];              /* the strength the cached map was built at */
+static halo_t g_ph[2];
 
 /* 0.59: the screen preview of a black and white or colour infrared look (the LUT is already applied) gets the bloom of
  * bloom_build, worked out from the preview itself (the same source, thresholds and radii for its width). */
@@ -2489,27 +2491,28 @@ static int preview_bloom(int *argb, int w, int h, int strength, int irc)
 int filmlut_preview_halation(const char *path, int *argb, int w, int h, int strength,
                              const unsigned char *lut_file, size_t lut_len)
 {
-    halo_t H;
+    halo_t H, *C;
     unsigned char *row;
-    int x, y, bs;
+    int x, y, bs, slot;
     lut3d l;
     if (strength <= 0 || w <= 0 || h <= 0) return 0;
     if (lut_file && filmlut_lut_init(&l, lut_file, lut_len) && (l.mono || l.irc))
         return preview_bloom(argb, w, h, strength, l.irc);
-    /* the map depends on the strength only below HAL_MILD_HI (a mild glow: lamps only, none by day): built at the
-     * look's strength there, at 100 above, and rebuilt when that changes */
+    /* the map depends on the strength only below HAL_MILD_HI: built at the look's strength there, at 100 above */
     bs = strength >= (int)HAL_MILD_HI ? 100 : strength;
-    if (!g_ph.g || strcmp(g_ph_path, path) != 0 || g_ph_bs != bs) {
-        halo_free(&g_ph);
-        memset(&g_ph, 0, sizeof g_ph);
-        g_ph_path[0] = 0;
-        if (strlen(path) >= sizeof g_ph_path) return 0;
-        if (!halo_build(path, &g_ph, bs, 1)) return 0;   /* from the embedded preview when present */
-        strcpy(g_ph_path, path);
-        g_ph_bs = bs;
+    slot = bs == 100 ? 0 : 1;
+    C = &g_ph[slot];
+    if (!C->g || strcmp(g_ph_path[slot], path) != 0 || g_ph_bs[slot] != bs) {
+        halo_free(C);
+        memset(C, 0, sizeof *C);
+        g_ph_path[slot][0] = 0;
+        if (strlen(path) >= sizeof g_ph_path[slot]) return 0;
+        if (!halo_build(path, C, bs, 1)) return 0;       /* from the embedded preview when present */
+        strcpy(g_ph_path[slot], path);
+        g_ph_bs[slot] = bs;
     }
-    halo_prepare(&g_ph, (unsigned)w);         /* kept with the map; redone only if the width changes */
-    H = g_ph;
+    halo_prepare(C, (unsigned)w);             /* kept with the map; redone only if the width changes */
+    H = *C;
     H.s = (strength > 100 ? 100 : strength) / 100.0f;
     row = (unsigned char *)malloc((size_t)w * 3);
     if (!row) return 0;
