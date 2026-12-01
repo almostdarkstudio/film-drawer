@@ -1637,6 +1637,13 @@ static void mpf_marker(struct jpeg_compress_struct *c)
     jpeg_write_marker(c, JPEG_APP0 + 2, m, MPF_LEN);
 }
 
+/* 0.80: the bytes the writer put in the file (ftell before fclose), and a note for the stats. The empty conversions
+ * (27 Nov - 1 Dec, always in a new day folder on the camera's exFAT card) were made HERE: reopened straight after it was
+ * written, the file could read as 0 bytes, no segment was found, and "cut back" truncated it to that 0. Now the file is
+ * left alone unless it reads as exactly what was written, and it is never cut below that. */
+static long g_written = -1;
+static char g_xnote[96] = "";
+
 /* Appends the preview to the finished file and fills in the segment. On failure the file is cut back. */
 static void extras_append(const char *path)
 {
@@ -1647,6 +1654,11 @@ static void extras_append(const char *path)
     if (!g_prev || !(f = fopen(path, "r+b"))) return;
     fseek(f, 0, SEEK_END);
     end = ftell(f);
+    if (g_written > 0 && end != g_written) {          /* 0.80: a stale size: never touch the photo */
+        snprintf(g_xnote, sizeof g_xnote, " preview skipped (file read as %ld of %ld bytes)", end, g_written);
+        fclose(f);
+        return;
+    }
     while (pos + 4 < end && pos < 300000) {
         unsigned int len;
         if (fseek(f, pos, SEEK_SET) || fread(h, 1, 4, f) != 4 || h[0] != 0xFF || h[1] == 0xDA) break;
@@ -1666,7 +1678,7 @@ static void extras_append(const char *path)
     }
     sync_file(f);                                      /* 0.77 */
     if (fclose(f)) ok = 0;
-    if (!ok && truncate(path, end)) { /* the main picture is complete either way */ }
+    if (!ok && end > 0 && truncate(path, end)) { /* the main picture is complete either way */ }
 }
 
 static void prepare_markers(jpeg_saved_marker_ptr m)
@@ -1839,6 +1851,7 @@ finish:
     if (c_ok) jpeg_destroy_compress(&c);
     if (d_ok) jpeg_destroy_decompress(&d);
     fclose(fin);
+    g_written = ftell(fout);                           /* 0.80 */
     sync_file(fout);                                   /* 0.77 */
     if (fclose(fout) != 0 && !p.failed) pipe_fail(&p, "write failed (card full?)", NULL);
 
@@ -2266,6 +2279,7 @@ finish:
                 unsigned char eoi[2] = { 0xFF, 0xD9 };
                 if (fwrite(eoi, 1, 2, fout) != 2) ok = 0;
             }
+            g_written = ok ? ftell(fout) : -1;         /* 0.80 */
             sync_file(fout);                           /* 0.77 */
             if (fclose(fout) != 0) ok = 0;
             fout = NULL;
@@ -2362,10 +2376,12 @@ int filmlut_apply(const char *in_path, const char *out_path,
         snprintf(msg, msglen, "bad LUT file or out of memory");
         return 1;
     }
+    g_written = -1;
+    g_xnote[0] = 0;
     rc = apply_any(in_path, out_path, adobe ? adobe : lut_file, lut_len, quality, msg, msglen);
     {
         size_t n = strlen(g_stats);
-        if (rc == 0 && g_prev) snprintf(g_stats + n, sizeof g_stats - n, " preview %.1f (%lu KB)", g_prev_s, (unsigned long)(g_prev_len / 1024));
+        if (rc == 0 && g_prev) snprintf(g_stats + n, sizeof g_stats - n, " preview %.1f (%lu KB)%s", g_prev_s, (unsigned long)(g_prev_len / 1024), g_xnote);
     }
     extras_free();
     free(adobe);

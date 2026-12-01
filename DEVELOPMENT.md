@@ -1135,3 +1135,26 @@ house frame (DSC02166) was the one that worked.
   asked 100 for all; Gold kept at 50 as it matches its scans and an earlier review wanted it fine). Tried and not
   shipped: softening the image under the grain ("the image must not be sharper than the grain"): invisible at 0.6 px,
   costs real detail at 1.0 px.
+
+## 0.80: folders made only when the camera has finished writing
+- A fourth empty conversion (1 Dec, V5T02356, 0.79-faces), again the first into a new day folder, again empty on the
+  second try. TRACE: shutter 69.2 s, the JPEG seen and the job queued 75.9 s, and add() made the day folder at that
+  moment, while the camera may still have been writing (the RAW comes after the JPEG). 0.77's fsync did not cure it.
+  Likely cause: the camera's own system and Linux both write the card; a folder made during the camera's write is left
+  damaged, and every file written into it comes out empty until it is deleted on a computer (what fixed it before).
+- add() no longer makes the folder. Before each job, waitQuiet(): the photo's DCIM folder file count and the sizes of
+  the photo and its .ARW unchanged for 2 s (every 0.5 s, at most 30 s); then the folder is made and the photo
+  converted. Adds ~2 s per job; LOG.TXT notes longer waits. Not proven yet: watch the next new-day folders.
+- Rejected (the user): deleting and remaking a folder that keeps coming out empty ("I don't like a destructive self repair").
+- That was not it: on 0.80 the same photo, re-converted from All photos into a folder freshly made after the user deleted
+  the old one in Explorer, and with the camera quiet (waited 4.3 s), still came out empty, and so did a new shot. The card
+  has 72 GB free (exFAT). The real cause is ours: extras_append() reopens the just-written .TMP to add the preview, reads
+  its size with fseek/ftell, and on failure "cuts back" with truncate(path, end). On the camera a file just written in a
+  new folder can read as 0 bytes for a moment (noted in 0.75), so end = 0, no segment is found, and the photo was
+  truncated to 0. Now the writer records ftell before fclose (g_written); extras_append() leaves the file alone unless it
+  reads as exactly that ("preview skipped (file read as X of Y bytes)" in LOG.TXT), and never truncates to 0. Output
+  byte-identical on the PC. JobQueue's re-check of a small result 1.6 -> 4 s. waitQuiet() kept (harmless, ~2 s).
+- Face detection (test build 0.79-faces, branch faces-test): CameraEx.startFaceDetection(0) -> RuntimeException
+  "FaceDetection() failed" on the a7R II; the listener is onFaceDetected(com.sony.scalar.meta.FaceInfo[], CameraEx).
+  No faces reached the app. The camera's own AF already uses faces (face-detection-mode=auto). Not shipped; other
+  start values untried.

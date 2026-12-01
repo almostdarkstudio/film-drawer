@@ -72,9 +72,9 @@ public final class JobQueue {
     }
 
     public synchronized void add(Job job) {
-        // A new date or roll folder is made now, seconds before anything is written into it.
-        File dir = job.out.getParentFile();
-        try { if (dir != null && !dir.isDirectory()) dir.mkdirs(); } catch (Throwable ignored) {}
+        // 0.80: no folder is made here any more. This runs the moment the photo's JPEG appears, while the camera may still
+        // be writing (its RAW comes after): every empty conversion so far was in a day folder made at that moment. The
+        // folder is made in loop(), once the camera has finished writing (waitQuiet).
         if (pending++ == 0) listener.onBusyChanged(true);
         outstanding.add(job);
         save();
@@ -182,6 +182,31 @@ public final class JobQueue {
         return "?";
     }
 
+    /**
+     * 0.80: waits until the camera has finished writing to the card, before a folder is made or a conversion written.
+     * The camera's own system and the app share the card; a day folder made while the camera was still writing a photo
+     * (four times, 27 Nov - 1 Dec, always the first conversion into a new day folder, a few seconds after the shot)
+     * left a folder whose files then came out empty, until the folder was deleted on a computer. Quiet = the photo's
+     * folder holds the same number of files and the photo and its RAW have the same sizes for 2 s in a row (checked
+     * every 0.5 s, at most 30 s). Returns a note for LOG.TXT if it had to wait, else null.
+     */
+    private static String waitQuiet(File in) {
+        File dir = in.getParentFile();
+        String base = in.getName().replaceFirst("\\.[^.]*$", "");
+        File raw = new File(dir, base + ".ARW");
+        long start = System.currentTimeMillis();
+        String last = null;
+        int same = 0;
+        for (int i = 0; i < 60; i++) {
+            String[] names = dir == null ? null : dir.list();
+            String now = (names == null ? -1 : names.length) + "/" + in.length() + "/" + raw.length();
+            if (now.equals(last)) { if (++same >= 4) break; } else { same = 0; last = now; }
+            try { Thread.sleep(500); } catch (InterruptedException e) { break; }
+        }
+        long ms = System.currentTimeMillis() - start;
+        return ms > 2600 ? "waited " + ms / 100 / 10.0 + " s for the camera to finish writing" + (same < 4 ? " (gave up)" : "") : null;
+    }
+
     // Nice +5: below the UI and the camera's own work, but not starved like BACKGROUND (+10),
     // which made a conversion take ~2 min with live view running. Native threads inherit it.
     private static final int PRIORITY = 5;
@@ -201,6 +226,8 @@ public final class JobQueue {
             String err = null;
             long t0 = System.currentTimeMillis(), size = 0;
             String retried = "", wbNote = null;
+            String quiet = waitQuiet(job.in);
+            if (quiet != null) retried += "  (" + quiet + ")";
             // 0.58: once (on the a7R II) a conversion into a new folder reported OK but left an empty file. The result is
             // checked: an empty or tiny file is deleted and converted once more; if it is still bad, the job fails.
             for (int attempt = 0; attempt < 2; attempt++) {
@@ -236,7 +263,7 @@ public final class JobQueue {
                 // first conversion into a new day folder, fine on the second try; 30 Nov: all three, both tries, and the
                 // folder left empty, so files this code deleted may have been good). Look again before giving up on it,
                 // and log what the folder holds.
-                for (int look = 0; look < 4 && size < MIN_OUTPUT; look++) {
+                for (int look = 0; look < 10 && size < MIN_OUTPUT; look++) {   // 0.80: 4 s (was 1.6)
                     try { Thread.sleep(400); } catch (InterruptedException e) { break; }
                     size = new File(job.out.getPath()).length();
                 }
