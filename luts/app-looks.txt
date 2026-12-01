@@ -44,12 +44,15 @@
 # most of a plain reading there: totals 4.55 / 6.09).
 # 0.72: gtop also for black and white (mono_soft_top_weight): Delta 3200 100 (camera frames: "skies look clean ... Delta
 # should still show texture in bright areas"); a near-white sky (250) 0.79 -> 1.92.
+# 0.79: real scans keep about half their shadow grain in light tones (grain clump the same there, so not scanner
+# noise); these three kept ~30%. Portra 400 and UltraMax gtop 100 (outside review: "a perfectly smooth light patch is
+# one of the quieter signs of a digital file"), Gold 200 50 (matches its scans; an earlier review wanted it fine).
 ## Kodak negative | Kodak
-portra400   35   65  wb=5500:65:60
+portra400   35   65  wb=5500:65:60  gtop=100
 portra160   20   60  wb=5500:65:60
 portra800   60   60  wb=5500:65:60
-gold200     35  wb=5500:65
-ultramax    45  wb=5500:65
+gold200     35  wb=5500:65  gtop=50
+ultramax    45  wb=5500:65  gtop=100
 colorplus   40  wb=5500:65
 ektar100    15  wb=5500:65
 ## Cinema | Cine

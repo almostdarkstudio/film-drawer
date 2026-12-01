@@ -1117,3 +1117,21 @@ house frame (DSC02166) was the one that worked.
   run made the next start "busy" (now removed first), and closing a connection with the request unread reset it and the
   browser showed a blank page (now the whole request is read and the socket closed gently).
 - New permissions: ACCESS_WIFI_STATE, ACCESS_NETWORK_STATE, CHANGE_WIFI_STATE, INTERNET (local only: the camera's own network).
+
+## 0.79: infrared under stage light, grain in light tones
+- New test-set group "saturated colour" (6 frames from the user's card: magenta, violet and blue stage light, orange
+  light on a face, autumn foliage, a yellow top) and `luts/satcheck.py`: per look, new clipping, hue shift per colour
+  family and chroma kept on strongly coloured pixels. Baseline 0.78: clipping at most 3.5% (Vision 500T); the Fuji
+  negatives move greens 47-65 deg towards teal; Portra 400 / 400H turn blue LED light lavender. No change made from it.
+- Infrared: the sky term (b - (r+g)/2, darkened 80%) also caught blue / violet / magenta stage light, and party frames
+  went 39-89% black. Sky in the 40 frames always has g > r (lowest p1 g-r of any sky frame about -0.04) and d/b <= 0.53;
+  LED blue d/b ~0.9, magenta / violet g-r down to -0.6. Now sky *= (1 - smoothstep(0.62, 0.85, d/b)) *
+  smoothstep(-0.30, -0.02, g - r), and pure blue keeps 0.70 b as a floor. Party frames 17-31% black; sky, dusk,
+  daylight and street-light frames unchanged (no pixel > 8); largest LUT step 47 (0.78: 42; a narrower g-r window gave 81).
+  Note: own looks are generated into luts/out-original/ and assemble.py copies them from there: regenerate it too.
+- Grain clump size by tone on real scans (14 films): flat for colour negatives, slightly finer in light tones for
+  Tri-X / Delta, so one grain texture per look is right. Light tones: real scans keep ~half their shadow grain (same
+  clump: grain, not scanner noise), Portra 400 / Gold 200 / UltraMax kept ~30%. gtop 100 / 50 / 100 (outside review
+  asked 100 for all; Gold kept at 50 as it matches its scans and an earlier review wanted it fine). Tried and not
+  shipped: softening the image under the grain ("the image must not be sharper than the grain"): invisible at 0.6 px,
+  costs real detail at 1.0 px.

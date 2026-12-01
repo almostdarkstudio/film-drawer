@@ -26,9 +26,17 @@ def smoothstep(e0, e1, x):
 
 def infrared(r, g, b):
     lum = 0.30 * r + 0.59 * g + 0.11 * b
-    sky = smoothstep(0.02, 0.22, b - 0.5 * (r + g))                 # blue sky / water: dark in infrared
+    d = b - 0.5 * (r + g)
+    # Nearly pure blue / violet (little red and green beside the blue) is LED or stage light, never sky: the deepest sky
+    # in the test set has d / b = 0.53, blue LEDs 0.9. It keeps a readable grey instead of the sky's near-black; before,
+    # a scene lit by blue or violet LEDs went black (saturated test frames, 0.79). Real infrared film would render
+    # it black too (LEDs give no infrared), but a black frame is no use.
+    led = smoothstep(0.62, 0.85, d / np.maximum(b, 0.02)) * smoothstep(0.02, 0.10, b)
+    # Sky always has more green than red (even at dusk); magenta / violet stage light has almost no green (camera
+    # 93,0,111 under a magenta tent went black): that is light, not sky, and goes by its red like other surfaces.
+    sky = smoothstep(0.02, 0.22, d) * (1.0 - led) * smoothstep(-0.30, -0.02, g - r)   # blue sky / water: dark in infrared
     # Skin, wood, warm light: about their red (0.92: a little more shoulder on bright skin; review: cheeks near clipping)
-    base = np.maximum(lum, 0.92 * r) * (1.0 - 0.80 * sky)
+    base = np.maximum(np.maximum(lum, 0.92 * r), 0.70 * b * led) * (1.0 - 0.80 * sky)
     # Leaves reflect infrared several times more than they reflect green: an extra term from how green a colour is
     # (green above red and blue, past a small dead zone for near-neutrals: 0.012; 0.03 left a dark hedge in deep shade,
     # around 10 in the camera's JPEG, black; review), steep, so leaves in shade come out mid grey
