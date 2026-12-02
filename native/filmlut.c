@@ -838,6 +838,18 @@ static float smooth01(float lo, float hi, float v);
 
 static int g_halo_round = 1;    /* 0.81: round glows (0 = 0.80's, for comparison in the test harness) */
 void filmlut_set_halo_round(int on) { g_halo_round = on; }
+/* Glow colour: green far + extra near the source, blue far + extra near. 0.83: 0.28/0.30/0.03/0.12 measured far redder than
+ * real 800T round lamps (G/R of the light added round 361 lamps in 64 scans ~1.0, ours 0.5); reviewer: "orange near the
+ * source, a slightly redder edge": C's 0.50/0.25/0.10/0.15 a quarter of the way back towards the old. */
+static float g_tint[4] = { 0.445f, 0.2625f, 0.0825f, 0.1425f };
+/* 0.83: the mid and wide glow grow with gathered light as ^0.2 (tight part still ^HAL_P), scaled so a source of 150 map
+ * cells keeps its glow, and never more than ^HAL_P gives (a first try let small lamps glow 40% MORE: 100% check): lone lamps unchanged, a ceiling of downlights or a canopy
+ * band builds far less haze (forecourts 88%). A knee on the summed glow could not tell them apart (it cut lone lamps too). */
+static float g_pwide = 0.2f, g_qref = 150.0f;
+void filmlut_set_pwide(float p, float q) { g_pwide = p > 0 ? p : HAL_P; g_qref = q > 0 ? q : 1.0f; }
+static float g_knee = 2.0f, g_kmax = 3.0f;                 /* glow above the knee levels off towards kmax (knee >= 1: off) */
+void filmlut_set_glow_tint(float g0, float g1, float b0, float b1) { g_tint[0] = g0; g_tint[1] = g1; g_tint[2] = b0; g_tint[3] = b1; }
+void filmlut_set_glow_knee(float k, float m) { if (k > 0 && m > k) { g_knee = k; g_kmax = m; } else { g_knee = 2.0f; g_kmax = 3.0f; } }
 static int g_red_src = 1;            /* 0.82: sources weighted by their red (0 = 0.81, test harness) */
 void filmlut_set_red_src(int on) { g_red_src = on; }
 static int g_core_any = 1;           /* 0.82: no glow on coloured light sources either (0 = 0.81, test harness) */
@@ -984,9 +996,12 @@ static int halo_build(const char *path, halo_t *H, int strength, int use_preview
                 int r2k = (int)(rk[k] / 0.6325f + 0.5f);          /* 1 / sqrt(0.4) */
                 float A2k = 6.2832f * 3.0f * ((2 * r2k + 1) * (2 * r2k + 1) - 1) / 12.0f;
                 box_blur(acc[k], tmp, H->w, H->h, rk[k]);         /* light gathered round each cell */
+                float Pk = k == 0 ? HAL_P : g_pwide;       /* 0.83: mid and wide parts grow less with gathered light */
+                float comp = (float)pow(g_qref, HAL_P - Pk); /* ... a lamp of g_qref cells keeps its glow */
                 for (i = 0; i < n; i++) {
                     float q = Ak[k] * acc[k][i];
-                    acc[k][i] = src[i] > 0 ? src[i] * (float)pow(q > 0.05f ? q : 0.05f, HAL_P - 1.0f) : 0.0f;
+                    float qq = q > 0.05f ? q : 0.05f, wo = (float)pow(qq, HAL_P - 1.0f), wn = comp * (float)pow(qq, Pk - 1.0f);
+                    acc[k][i] = src[i] > 0 ? src[i] * (wn < wo ? wn : wo) : 0.0f;   /* never more than before: small lamps keep theirs */
                 }
                 box_blur(acc[k], tmp, H->w, H->h, r2k);
                 for (i = 0; i < n; i++) acc[k][i] = acc[k][i] > 0 ? HAL_ROUND_K * Ck[k] * A2k * acc[k][i] : 0.0f;
@@ -1003,6 +1018,7 @@ static int halo_build(const char *path, halo_t *H, int strength, int use_preview
             float g2 = g_halo_round ? mid[i] : HAL_C2 * (float)pow(mid[i] > 0 ? A2 * mid[i] : 0.0f, HAL_P);
             float g3 = (g_halo_round ? w[i] : HAL_C3 * (float)pow(w[i] > 0 ? A3 * w[i] : 0.0f, HAL_P)) * (day + (1.0f - day) * DAY_WIDE);
             float G = (g1 + g2 + g3) * (day + (1.0f - day) * HAL_DAY * dmild), g = 1.0f - (float)exp(-G);
+            if (g > g_knee) g = g_knee + (g_kmax - g_knee) * (1.0f - (float)exp(-(g - g_knee) / (g_kmax - g_knee)));
             t[i] = G > 0 ? (g1 + 0.5f * g2) / G : 0;     /* colour: amber where the tight light dominates */
             w[i] = g * (1.0f - m[i]);                   /* not on the source cells themselves */
         }
@@ -1249,8 +1265,8 @@ static void halo_row(const halo_t *H, unsigned char *px, unsigned int width, uns
             float c = (c0[x0] * (1 - wx) + c0[x1] * wx) * (1 - wy) + (c1[x0] * (1 - wx) + c1[x1] * wx) * wy;
             /* 0.59: warmer, towards orange rather than pinky-red: more green, much less blue. Over 800T's blue
              * night the old blue share (half the green) screened to pink. */
-            tg = 0.28f + 0.30f * c;
-            tb = 0.03f + 0.12f * c;
+            tg = g_tint[0] + g_tint[1] * c;
+            tb = g_tint[2] + g_tint[3] * c;
         }
         {
             /* 0.60: no glow inside blown areas: tubes and lamps stay white, only the halo round them is coloured.

@@ -1193,3 +1193,15 @@ house frame (DSC02166) was the one that worked.
   lit green surfaces 143 -> 164 -> 155; foliage, skin and night frames < 2% of pixels by > 4 levels. Only cs800t.lut changed.
 - 100% check of one small lamp (DSC02166): 0.80's glow a soft square, 0.81/0.82 round (glow-only map x4).
 - Test harness: FILMLUT_REDSRC=0, FILMLUT_COREANY=0[,lo,hi] give 0.81's behaviour.
+
+## 0.83: orange glow, closer to real 800T in strength
+- Measured round lamps (light added in rings at 0.6-1.5 / 1.5-3 / 3-6% of the width, minus the 9-12% ring): real 800T
+  (64 scans, 361 lamps) G/R 0.97 / 0.99 / 1.03, red added 76 / 41 / 30; 800T without glow 0.97 / 0.97 / 0.95, 69 / 40 / 21
+  (the table alone matches); with 0.82's glow 0.71 / 0.51 / 0.50, 90 / 63 / 41: far redder and ~50% more light.
+- Two rounds of options with an outside reviewer: glow colour C (0.50/0.25/0.10/0.15) "right hue", nudged a quarter back
+  towards red for a redder edge: g_tint 0.445/0.2625/0.0825/0.1425. 800T glow 60 -> 45. A cap on the summed glow (D/E,
+  then a knee) cut lone lamps too (near any bright lamp the glow is already at cluster level). Instead the mid and wide
+  glow grow with gathered light as ^0.2 (tight part ^0.4), never above ^0.4's value and equal at 150 map cells: lone
+  lamps unchanged (100% crop of a small lamp: 6.40 -> 6.17; car park 98%, house 93% of the glow), forecourt canopies
+  91-93%. Also applies to 50D and Almost Dark (same glow colour and cluster rule).
+- Test harness: FILMLUT_GLOWTINT=g0,g1,b0,b1, FILMLUT_PWIDE=p,qref, FILMLUT_GLOWKNEE=k,max (off by default).

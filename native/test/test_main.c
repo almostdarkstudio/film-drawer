@@ -72,6 +72,12 @@ int main(int argc, char **argv)
         if (o) { void filmlut_set_core_any(int, float, float); int on = 1; float lo = 0, hi = 0; sscanf(o, "%d,%f,%f", &on, &lo, &hi); filmlut_set_core_any(on, lo, hi); }
         o = getenv("FILMLUT_REDSRC");
         if (o) { void filmlut_set_red_src(int); filmlut_set_red_src(atoi(o)); }
+        o = getenv("FILMLUT_GLOWTINT");   /* "g0,g1,b0,b1" */
+        if (o) { void filmlut_set_glow_tint(float, float, float, float); float v[4] = {0.28f, 0.30f, 0.03f, 0.12f}; sscanf(o, "%f,%f,%f,%f", &v[0], &v[1], &v[2], &v[3]); filmlut_set_glow_tint(v[0], v[1], v[2], v[3]); }
+        o = getenv("FILMLUT_PWIDE");      /* "p,qref" */
+        if (o) { void filmlut_set_pwide(float, float); float pp = 0, qq = 0; sscanf(o, "%f,%f", &pp, &qq); filmlut_set_pwide(pp, qq); }
+        o = getenv("FILMLUT_GLOWKNEE");   /* "knee,max" */
+        if (o) { void filmlut_set_glow_knee(float, float); float k = 0, m = 0; sscanf(o, "%f,%f", &k, &m); filmlut_set_glow_knee(k, m); }
         o = getenv("FILMLUT_HALROUND");   /* 0.81: 0 = the old square-ending glow */
         if (o) { void filmlut_set_halo_round(int); filmlut_set_halo_round(atoi(o)); }
     }
