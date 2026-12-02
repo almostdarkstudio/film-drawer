@@ -26,12 +26,18 @@ ultramax   warm=0.85
 velvia50   blue=1.50
 # 0.54: the rest of the Kodak and Fuji looks against real scans; changed where better on nearly all held-out splits.
 fuji400h   warm=0.74  blue=0.90  leaf=0.84  green_hue=26  green_sat=0.65  sat=0.76  warm_sat=1.0  bal_r=32  bal_g=35  bal_b=34  shoulder=0.35  shoulder_from=0.6  floor_r=12  floor_g=14  floor_b=14  floor_p=3  band_g=7  band_b=6
-superia400 warm=0.74  blue=0.95  leaf=0.95  green_hue=12  skin_shift=-3  warm_sat=0.92  floor_r=2  floor_g=12  floor_b=9  floor_p=2.5
+# 0.86: a tester: "Superia 400 doesn't really look like Superia". Against 47 real scans (21 photographers; charac.py,
+# each film against the average film, all 23 colour looks): greens were turned far past real Superia (hue +24 against
+# +1.7: green_hue 12 -> 2), its highlights are cool (+5.8 B-G, ours -0.6: hi_b 6, hi_r -2) and its shadows less green
+# (floor_g 12 -> 6, floor_b 9 -> 6). Character match 0.42 -> 0.47, no other look moved.
+superia400 warm=0.74  blue=0.95  leaf=0.95  green_hue=2  skin_shift=-3  warm_sat=0.92  hi_r=-2  hi_g=0  hi_b=6  hi_neutral=1  floor_r=2  floor_g=6  floor_b=6  floor_p=2.5
 # 0.85: the warm-brown floor (21/13/4: black (23,16,7)) turned night skies and dark backgrounds muddy brown (outside
 # review of a reviewer's night set: "a lab scan's night blacks sit near neutral, at most faintly warm"; Portra 400 next
 # to it near-neutral). Same lift, near-neutral and faintly warm: black (20,17,15); the warmth stays in the mids and highlights (the look's own).
 portra800  warm=0.86  blue=0.92  leaf=0.90  skin_shift=4  green_sat=0.74  floor_r=18  floor_g=14  floor_b=12  floor_p=3
-ekta100vs  warm=0.87  blue=1.40  leaf=1.15
+# 0.86 (both Ektachromes, a tester and real scans): blues deeper toward pure blue without red (blue_deep; see
+# assemble.py), E100 also less muted in blue (blue_sat 0.80 -> 0.95). Character match E100 0.19 -> 0.26, 100VS 0.57 -> 0.63.
+ekta100vs  warm=0.87  blue=1.40  leaf=1.15  blue_deep=0.8  deep_from=0.50
 # 0.59: Gold 200 against the user's own lab scans (two rolls) and an outside review: shaded skin went red-magenta
 # (towards yellow-orange: skin_shift), shadows cool (a warm, slightly lifted floor), warm tones a touch flat (warm_sat,
 # kept small: the real scans were no more saturated in warm tones than this look). warm_tones runs last but for floor.
@@ -101,4 +107,4 @@ superia1600   green_hue=8  slide=-0.18  sat=0.83  floor_r=6  floor_g=6  floor_b=
 # is punchy but holds more shadow detail): a gentler slide curve (0.20 -> 0.08), a small even floor (9, as a scan keeps)
 # and sky blue x0.80. Grey 31 -> 24 (was 15), 63 -> 46 (39); mid-grey and white unchanged. A milder step (0.13, floor 5,
 # blue 0.88) was hard to see at full size.
-e100   slide=0.08  slide_pivot=0.48  toe_r=4  toe_g=3  toe_b=0  toe_p=3  warm_sat=0.78  blue_sat=0.80  floor_r=9  floor_g=9  floor_b=9  floor_p=4  red_pure=1.08  white_roll=0.7
+e100   slide=0.08  slide_pivot=0.48  toe_r=4  toe_g=3  toe_b=0  toe_p=3  warm_sat=0.78  blue_sat=0.95  floor_r=9  floor_g=9  floor_b=9  floor_p=4  red_pure=1.08  white_roll=0.7  blue_deep=0.55

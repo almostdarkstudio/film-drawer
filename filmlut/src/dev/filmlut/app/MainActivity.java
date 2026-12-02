@@ -651,7 +651,8 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
             boolean done = o != null && !Photos.isHidden(o);                 // a roll at the lab: not yet
             text = p.getName() + "  " + (photoIndex + 1) + "/" + photos.size()
                     + (showOriginal ? "    ORIGINAL" : done ? "    showing the converted file" : "    preview")
-                    + (helpVisible ? "\nLeft/Right: photo   Wheel: look   OK: convert   Trash: before/after   Fn: converted   PLAY: shoot" : "");
+                    + (helpVisible ? "\nLeft/Right" + (wheelIsIso() ? "/Wheel: photo   Up/Down: look" : ": photo   Wheel: look")
+                                     + "   OK: convert   Trash: before/after   Fn: converted   PLAY: shoot" : "");
         }
         if (text == null) {
             bottom.setVisibility(View.GONE);
@@ -2667,7 +2668,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
                 + "Trash:  controls (focus point first)     OK:  short help\n"
                 + "PLAY:  your converted photos\n\n"
                 + "YOUR PHOTOS\n"
-                + "Left / Right:  photo     Wheel, Up / Down:  look\n"
+                + (iso ? "Left / Right, Wheel:  photo     Up / Down:  look\n" : "Left / Right:  photo     Wheel, Up / Down:  look\n")
                 + "OK:  convert     Trash:  before / after (converted: delete)\n"
                 + "Fn:  all photos / converted     C1:  send to phone     PLAY:  shoot\n\n"
                 + "Any button: back");
@@ -3052,9 +3053,17 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
             swallowUp = event.getScanCode();
             return true;
         }
-        boolean conv = browsing && showConverted;   // converted view: every scroll control changes photo
+        // converted view: every scroll control changes photo. 0.86: and with Wheel set to ISO, in the photo browser too.
+        // Before, the wheel and the front dial still changed the look while browsing (the setting only covered shooting):
+        // turning the wheel to scroll photos, as on the camera's own playback, changed the stock "at random" for the
+        // next shots (a reviewer: "I disabled the back dial ... but it still happens"). Looks are then on Up/Down only.
+        boolean conv = browsing && (showConverted || wheelIsIso());
         if (!browsing && isWheel(event.getScanCode()) && wheelIsIso()) {
             stepIso(event.getScanCode() == WHEEL_CW || event.getScanCode() == D3_CW ? 1 : -1);   // looks are still on Up/Down
+            return true;
+        }
+        if (browsing && !showConverted && wheelIsIso() && (event.getScanCode() == K_UP || event.getScanCode() == K_DOWN)) {
+            changeLook(event.getScanCode() == K_UP ? -1 : 1);                                  // Up/Down: still the look
             return true;
         }
         switch (event.getScanCode()) {

@@ -1251,3 +1251,28 @@ house frame (DSC02166) was the one that worked.
   - the cinema split: teal-green in the low mids of neutral and cool tones only (SPLIT -.014/.004/.012, peak L ~0.15,
     none at black, none on warm colours): grey 40 (27,30,33) -> (24,31,36); skin, lamplight, black and white unchanged.
   Sheets: Film Drawer test set/almostdark-split.
+
+## 0.86: the wheel no longer changes the stock while browsing (Wheel: ISO); Superia 400 closer to real scans
+- A tester: "it's randomly changing the film stock at times ... I disabled the back dial to change it but it still
+  happens". Controls > Wheel: ISO only covered shooting: in the photo browser the wheel and the front dial still changed
+  the look (and so the stock of the next shots), and the camera's own playback scrolls photos with the wheel. Now, with
+  Wheel: ISO, the wheel and the front dial scroll photos in the browser too, and looks are on Up/Down; help texts follow.
+  Wheel: Looks unchanged. Nothing else changes the look without a button (Film mode resume says so on screen).
+- Superia 400 (tweaks.txt): greens no longer turned toward cyan, less green shadows (see below for its highlights).
+- Ektachrome 100 and 100VS (the same tester: 100VS "looks more like the real stuff than Ektachrome 100"): real scans
+  put blues further toward blue than the average film. A Lab hue turn (assemble.py blue_hue, kept, unused) turned skies
+  and sea lavender (it adds red). New tweak blue_deep pulls green out of blues instead (no red added), only in BRIGHT,
+  CLEAR blues (saturation from deep_from, 0.42, +0.18; value 0.52 -> 0.65), capped at hue 228. An outside review of a
+  first version (no brightness gate, no cap) saw a hazy sky go lavender and a violet cast over a sea frame on 100VS:
+  haze, sea, water and blue shadows are now left (measured: haze +0, water +1-1.5, faces in a dark sea +1.4/+2.7 deg),
+  clear skies 207-220 -> 223-227. E100 blue_deep 0.55, blue_sat 0.80 -> 0.95; 100VS 0.8, deep_from 0.50 (its own
+  boost lifts haze to 0.43). The scan match barely moves (E100 0.19, 100VS 0.58): the scans' blue hue counts every
+  blue pixel, haze and water included, which the review wants left alone; judged on clear skies.
+  Second review: distant mountains (mid-blue haze, value 0.50) still leaned violet with the value gate at 0.40 ->
+  0.55: now within 1 deg of 0.85 (E100 215.4 -> 215.9, 100VS 212.0 -> 213.1), clear skies unchanged. 100VS clear sky at
+  100% without grain: no banding (largest row-to-row step 0.78 levels, 0.85 0.69; no outlier steps); colour noise
+  1.19 -> 1.06, luminance noise 1.45 -> 1.86 (the grain covers it).
+- Superia 400's cooler highlights only on near-neutral tones (hilite hi_neutral=1): the review: "Fuji's blues lean
+  cyan, the move towards violet weakens what separates Superia from Kodak"; skies now as 0.85, match 0.42 -> 0.46.
+- charac.py caches its measurements (samples/.charac-cache; looks by a hash of their table): a quick check while tuning
+  re-measures only changed looks (--only id,id prints just those); --nocache for a clean run before a release.

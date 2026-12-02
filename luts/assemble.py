@@ -276,6 +276,47 @@ def green_hue(cube, green_hue=0.0):
     return res.astype(np.uint8)
 
 
+def blue_hue(cube, blue_hue=0.0):
+    """Rotates blues (skies, water: Lab hue ~215-300) by blue_hue degrees, + towards ultramarine/violet, - towards cyan;
+    near-greys, cyans and purples stay. 0.86, the Ektachromes: real E100 / 100VS scans put blues 10 / 20 HSV degrees
+    further toward blue-violet than the average film; ours only 4 / 5 (a tester: 100VS "looks more like the real
+    stuff than Ektachrome 100")."""
+    c = cube.astype(np.float64) / 255
+    lab = _to_lab(c)
+    C = np.hypot(lab[..., 1], lab[..., 2]); H = np.degrees(np.arctan2(lab[..., 2], lab[..., 1])) % 360
+    w = np.clip((H - 205) / 20, 0, 1) * np.clip((310 - H) / 20, 0, 1) * np.clip(C / 10, 0, 1)
+    Hn = np.radians(H + blue_hue * w)
+    out = _from_lab(np.stack([lab[..., 0], C * np.cos(Hn), C * np.sin(Hn)], -1))
+    res = np.where((w > 0)[..., None], np.clip(np.rint(out * 255), 0, 255), cube)
+    return res.astype(np.uint8)
+
+
+def blue_deep(cube, blue_deep=0.0, deep_from=0.42):
+    """Deeper blues without purple: in blue-dominant colours (sky, water) green is pulled toward red by blue_deep of
+    the gap, so cyan-blue (HSV ~200) turns toward pure blue (240) and can never pass it (no red is added: blue_hue's
+    Lab turn added red and the test set's skies went lavender). Weighted to clear blues (saturation 0.25 -> 0.50: pale hazy skies went periwinkle),
+    fading out for cyans (HSV hue < 185) and near-greys. 0.86, the Ektachromes: real scans' blues sit 10 (E100) / 20
+    (100VS) degrees further toward blue than the average film's."""
+    c = cube.astype(np.float64)
+    r, g, b = c[..., 0], c[..., 1], c[..., 2]
+    mx, mn = c.max(-1), c.min(-1)
+    d = np.maximum(mx - mn, 1e-6)
+    h = np.where(mx == r, ((g - b) / d) % 6, np.where(mx == g, (b - r) / d + 2, (r - g) / d + 4)) * 60
+    s = (mx - mn) / np.maximum(mx, 1e-6)
+    # Outside review of the first try (gate 0.25 -> 0.50, no cap): a hazy sky (saturation 0.32-0.42 in these looks), a
+    # dark sea and shadowed faces (0.44-0.57 but dark) still moved 8-11 degrees and read lavender / violet on 100VS.
+    # Now only BRIGHT, CLEAR blues (clear skies): saturation 0.42 -> 0.60, value 0.52 -> 0.65 (second review: distant
+    # mountains, mid-blue haze at value 0.50, still leaned violet at 0.40); and a hue cap at 228,
+    # short of where a blue with some red in it reads periwinkle.
+    v = mx / 255
+    w = (np.clip((h - 175) / 15, 0, 1) * np.clip((250 - h) / 10, 0, 1) * np.clip((s - deep_from) / .18, 0, 1)
+         * np.clip((v - .52) / .13, 0, 1) * (b >= np.maximum(r, g)))
+    g_cap = r + (b - r) * (240 - 228) / 60                     # green at hue 228 (no lower)
+    g2 = np.maximum(g - blue_deep * w * np.maximum(g - r, 0), np.minimum(g, g_cap))
+    out = np.stack([r, g2, b], -1)
+    return np.clip(np.rint(out), 0, 255).astype(np.uint8)
+
+
 def green_back(cube, f=0.5):
     """Turns saturated greens part of the way back to the camera's own hue: the OUTPUT hue moves by f of the way to the
     INPUT hue (the cube's grid position), for strongly coloured green inputs only (input Lab hue ~110-170, chroma
@@ -309,7 +350,7 @@ def balance(cube, bal_r=0.0, bal_g=0.0, bal_b=0.0):
     return np.clip(np.rint(out), 0, 255).astype(np.uint8)
 
 
-def hilite(cube, hi_r=0.0, hi_g=0.0, hi_b=0.0):
+def hilite(cube, hi_r=0.0, hi_g=0.0, hi_b=0.0, hi_neutral=0.0):
     """A tint in the upper mids and highlights: adds hi_* levels at 3/4 of each channel's way from the look's black to its
     white (x^3 (1-x), peak 0.75), nothing at black and white. 0.72, Gold 200: a winter-sun garden "still reads fairly
     neutral" after a mid-tone warm balance; "pushing yellow into the highlights and upper midtones ... golden-cream"
@@ -317,7 +358,11 @@ def hilite(cube, hi_r=0.0, hi_g=0.0, hi_b=0.0):
     c = cube.astype(np.float32)
     blk, wht = c[0, 0, 0], c[-1, -1, -1]
     x = np.clip((c - blk) / np.maximum(wht - blk, 1), 0, 1)
-    out = c + np.array([hi_r, hi_g, hi_b], np.float32) * (x ** 3 * (1 - x)) / 0.10546875
+    k = (x ** 3 * (1 - x)) / 0.10546875
+    if hi_neutral:   # 0.86, Superia 400: only near-neutral tones (clouds, walls, overcast): skies keep their cyan-leaning blue
+        sat = (c.max(-1) - c.min(-1)) / np.maximum(c.max(-1), 1)
+        k = k * (1 - np.clip((sat - .08) / .17, 0, 1))[..., None]
+    out = c + np.array([hi_r, hi_g, hi_b], np.float32) * k
     return np.clip(np.rint(out), 0, 255).astype(np.uint8)
 
 
@@ -363,10 +408,14 @@ def apply_tweaks(cube, t):
         cube = green_hue(cube, t["green_hue"])
     if "green_back" in t:
         cube = green_back(cube, t["green_back"])
+    if "blue_hue" in t:
+        cube = blue_hue(cube, t["blue_hue"])
+    if "blue_deep" in t:   # deep_from: saturation where it starts (100VS 0.50: its own boost lifts haze and water to 0.43)
+        cube = blue_deep(cube, t["blue_deep"], t.get("deep_from", 0.42))
     bk = {k: v for k, v in t.items() if k in ("bal_r", "bal_g", "bal_b")}
     if bk:
         cube = balance(cube, **bk)
-    hk = {k: v for k, v in t.items() if k in ("hi_r", "hi_g", "hi_b")}
+    hk = {k: v for k, v in t.items() if k in ("hi_r", "hi_g", "hi_b", "hi_neutral")}
     if hk:
         cube = hilite(cube, **hk)
     sk = {k: v for k, v in t.items() if k in ("shoulder", "shoulder_from")}
