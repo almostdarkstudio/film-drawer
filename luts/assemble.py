@@ -276,6 +276,28 @@ def green_hue(cube, green_hue=0.0):
     return res.astype(np.uint8)
 
 
+def green_back(cube, f=0.5):
+    """Turns saturated greens part of the way back to the camera's own hue: the OUTPUT hue moves by f of the way to the
+    INPUT hue (the cube's grid position), for strongly coloured green inputs only (input Lab hue ~110-170, chroma
+    30 -> 60), so foliage, skin and greys are untouched. 0.82, CineStill 800T: green neon and lit canopies went from
+    vivid green to aqua (input Lab hue ~140 -> ~190); "take the green hue about halfway back, to a teal-green rather
+    than turquoise" (outside review). Lightness and chroma of the output are kept."""
+    n = cube.shape[0]
+    v = np.linspace(0, 1, n)
+    bb, gg, rr = np.meshgrid(v, v, v, indexing="ij")              # the cube is [b, g, r], red fastest
+    lab_in = _to_lab(np.stack([rr, gg, bb], -1))
+    Cin = np.hypot(lab_in[..., 1], lab_in[..., 2]); Hin = np.degrees(np.arctan2(lab_in[..., 2], lab_in[..., 1])) % 360
+    w = np.clip((Hin - 105) / 15, 0, 1) * np.clip((175 - Hin) / 15, 0, 1) * np.clip((Cin - 30) / 30, 0, 1)
+    c = cube.astype(np.float64) / 255
+    lab = _to_lab(c)
+    C = np.hypot(lab[..., 1], lab[..., 2]); H = np.degrees(np.arctan2(lab[..., 2], lab[..., 1])) % 360
+    d = (Hin - H + 180) % 360 - 180                                 # shortest way back to the input hue
+    Hn = np.radians(H + f * w * d)
+    out = _from_lab(np.stack([lab[..., 0], C * np.cos(Hn), C * np.sin(Hn)], -1))
+    res = np.where((w > 0)[..., None], np.clip(np.rint(out * 255), 0, 255), cube)
+    return res.astype(np.uint8)
+
+
 def balance(cube, bal_r=0.0, bal_g=0.0, bal_b=0.0):
     """A colour balance in the mids: adds bal_* levels at mid grey, fading to nothing at the look's own black and white
     (4x(1-x) of each channel's position between them), so blacks and whites keep their colour. 0.59, Fujicolor C200:
@@ -339,6 +361,8 @@ def apply_tweaks(cube, t):
         cube = warm_tones(cube, **wt)
     if "green_hue" in t:
         cube = green_hue(cube, t["green_hue"])
+    if "green_back" in t:
+        cube = green_back(cube, t["green_back"])
     bk = {k: v for k, v in t.items() if k in ("bal_r", "bal_g", "bal_b")}
     if bk:
         cube = balance(cube, **bk)

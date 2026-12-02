@@ -830,12 +830,19 @@ static void on_message_halo(j_common_ptr c) { (void)c; }
 #define HAL_ROUND_K 0.82f   /* 0.81: the round glow's total matched to 0.80's on the 800T night frames */
 #define HAL_AREA_LO 0.15f   /* 0.81: near-white share of the wide neighbourhood from which a bright area stops counting, */
 #define HAL_AREA_HI 0.40f   /* ... and where only white-hot cells count */
+#define HAL_RED_LO 0.45f    /* 0.82: a source's red where it starts to give halation, */
+#define HAL_RED_HI 0.80f    /* ... and gives all of it */
 #define HAL_COLB 0.5f       /* ... less by this much on pixels already at white */
 
 static float smooth01(float lo, float hi, float v);
 
 static int g_halo_round = 1;    /* 0.81: round glows (0 = 0.80's, for comparison in the test harness) */
 void filmlut_set_halo_round(int on) { g_halo_round = on; }
+static int g_red_src = 1;            /* 0.82: sources weighted by their red (0 = 0.81, test harness) */
+void filmlut_set_red_src(int on) { g_red_src = on; }
+static int g_core_any = 1;           /* 0.82: no glow on coloured light sources either (0 = 0.81, test harness) */
+static float g_core_any_lo = 185.0f, g_core_any_hi = 230.0f;
+void filmlut_set_core_any(int on, float lo, float hi) { g_core_any = on; if (hi > lo) { g_core_any_lo = lo; g_core_any_hi = hi; } }
 static float g_area_lo = HAL_AREA_LO, g_area_hi = HAL_AREA_HI;
 void filmlut_set_halo_area(float lo, float hi) { g_area_lo = lo; g_area_hi = hi; }   /* test harness only */
 
@@ -891,6 +898,11 @@ static int halo_build(const char *path, halo_t *H, int strength, int use_preview
             int mn = p[0] < p[1] ? p[0] : p[1];
             mn = mn < p[2] ? mn : p[2];
             v = smooth01(HAL_LO, HAL_HI, L);
+            /* 0.82: halation is light that crossed every layer, bounced off the base and came back into the red-sensitive
+             * layer: green and blue light are mostly absorbed on the way, so a green or blue neon gives little of it,
+             * a white or orange lamp a lot. A source counts as far as it has red (white lamps unchanged). Before, green
+             * neon glowed orange over itself and its surroundings: cream-yellow signs (outside review, web-004/006). */
+            if (g_red_src) v *= smooth01(HAL_RED_LO, HAL_RED_HI, p[0] / 255.0f);
             if (v > cell[x / 2]) cell[x / 2] = v;
             /* white-hot: clipped in ALL channels, 0.94 -> 0.99 on the darkest one */
             v = (mn / 255.0f - 0.94f) / 0.05f;
@@ -1246,6 +1258,18 @@ static void halo_row(const halo_t *H, unsigned char *px, unsigned int width, uns
              * dark side only.) */
             float L = 0.2126f * px[0] + 0.7152f * px[1] + 0.0722f * px[2], u = (L - HAL_CORE_LO) / (HAL_CORE_HI - HAL_CORE_LO);
             u = u < 0 ? 0 : u > 1 ? 1 : u;
+            if (g_core_any) {
+                /* 0.82: coloured light sources too. A green or blue neon is bright in ONE channel: 800T maps a clipped
+                 * green tube to ~50,214,213, luminance 179, under HAL_CORE_LO, so the full glow went on top and the sign
+                 * turned cream (outside review: "green neon goes white-orange", web-006). Its brightest channel says
+                 * it is a light. */
+                int mx = px[0] > px[1] ? px[0] : px[1];
+                float v;
+                mx = mx > px[2] ? mx : px[2];
+                v = (mx - g_core_any_lo) / (g_core_any_hi - g_core_any_lo);
+                v = v < 0 ? 0 : v > 1 ? 1 : v;
+                if (v > u) u = v;
+            }
             a *= 1.0f - u * u * (3 - 2 * u);
         }
         for (k = 0; k < 3; k++) {

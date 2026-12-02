@@ -1177,3 +1177,19 @@ house frame (DSC02166) was the one that worked.
 - Test harness: FILMLUT_HALROUND=0 (the old glow), FILMLUT_HALAREA=lo,hi.
 - Open from the review: flat, hard-edged highlights (laundromat ceiling, pineapple leaves) - ours or his Capture One
   export? - and cyan dusk skies (800T's white balance). Waiting for his camera originals.
+
+## 0.82: coloured lights keep their colour
+- Outside review of 0.81 on 10 openly licensed camera night photos (samples/web-night, Wikimedia Commons, private;
+  luts/proto-scans/webnight.py): green neon and canopies went cream with orange, blue neon ("STARLITE") pink-white.
+  Measured on web-006 green-lit pixels: camera 50,190,141 -> 0.81 164,198,134 (the glow adding ~100 red on top).
+- Halation is light that crossed every layer and came back off the base into the red-sensitive layer; green and blue
+  light are mostly absorbed on the way. A source now counts as far as it has red: smooth01(0.45, 0.80, R) times the old
+  luminance test (g_red_src). White and orange lamps unchanged (our 6 night frames and the white-lit web frames within
+  0.1 of glow on darker pixels); STARLITE stays blue (red over blue-lit pixels 161 -> 89), MOTEL red with a red glow.
+- No glow on coloured cores either: halo_row's core fade (output luminance 205-240) also takes the brightest channel
+  (185-230, g_core_any): a clipped green tube is ~50,214,213 after 800T, luminance 179, and got the full glow on top.
+- 800T green_back=0.5 (assemble.py green_back(), tweaks.txt): saturated green INPUTS (Lab hue 105-175, chroma 30-60
+  ramp) have their output hue moved half way back to the input's. Neon cores hue 158 -> 193 (aqua) -> 176 (teal-green),
+  lit green surfaces 143 -> 164 -> 155; foliage, skin and night frames < 2% of pixels by > 4 levels. Only cs800t.lut changed.
+- 100% check of one small lamp (DSC02166): 0.80's glow a soft square, 0.81/0.82 round (glow-only map x4).
+- Test harness: FILMLUT_REDSRC=0, FILMLUT_COREANY=0[,lo,hi] give 0.81's behaviour.

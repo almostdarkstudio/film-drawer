@@ -68,6 +68,10 @@ int main(int argc, char **argv)
         if (o) filmlut_set_halation(atoi(o));
         o = getenv("FILMLUT_HALAREA");    /* "lo,hi" */
         if (o) { void filmlut_set_halo_area(float, float); float lo = 0, hi = 0; if (sscanf(o, "%f,%f", &lo, &hi) == 2) filmlut_set_halo_area(lo, hi); }
+        o = getenv("FILMLUT_COREANY");    /* "on,lo,hi" */
+        if (o) { void filmlut_set_core_any(int, float, float); int on = 1; float lo = 0, hi = 0; sscanf(o, "%d,%f,%f", &on, &lo, &hi); filmlut_set_core_any(on, lo, hi); }
+        o = getenv("FILMLUT_REDSRC");
+        if (o) { void filmlut_set_red_src(int); filmlut_set_red_src(atoi(o)); }
         o = getenv("FILMLUT_HALROUND");   /* 0.81: 0 = the old square-ending glow */
         if (o) { void filmlut_set_halo_round(int); filmlut_set_halo_round(atoi(o)); }
     }
