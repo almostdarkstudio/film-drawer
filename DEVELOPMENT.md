@@ -1158,3 +1158,22 @@ house frame (DSC02166) was the one that worked.
   "FaceDetection() failed" on the a7R II; the listener is onFaceDetected(com.sony.scalar.meta.FaceInfo[], CameraEx).
   No faces reached the app. The camera's own AF already uses faces (face-detection-mode=auto). Not shipped; other
   start values untried.
+
+## 0.81: round glows, no glow from bright areas, 800T glow 60
+- First outside photographer's set (a reviewer's a7R II, 800T, 17 night and dusk frames, exported through Capture One at
+  2560 px): small lamps had soft orange SQUARES round them; dark wires and branches against a bright dusk sky turned
+  solid orange; the glow wrapped forecourts and shop fronts in orange fog. Glow strength has no user setting, so this
+  was the default 80, on scenes with far more clipped lamps than our UK night set.
+- Squares: each glow blur (3-pass box, zero past 3 radii: a square) went through pow(gathered, 0.4), which lifts the
+  faint tail up to the square's edge. Now (g_halo_round) the rule is applied at the source: each source cell weighted by
+  gathered^(P-1), then blurred again linearly with radius r / sqrt(0.4) (pow of a Gaussian = a wider Gaussian), times
+  HAL_ROUND_K 0.82 so the total matches 0.80 on the 800T night frames (02166 4.78 -> 4.75 mean glow; 01667 +15%).
+  Shown on a stretched glow-only map: rounded-square -> round.
+- Bright areas: a source cell whose wide neighbourhood (r3) is 15-40% near-white or more counts only if white-hot
+  (clipped in every channel). A dusk sky or sunlit wall glowed as a whole, and since glow is kept off source cells it
+  all landed on the dark things inside: orange wires. Also removed most of a green glow on sunlit stone (DSC01554).
+  Night frames' glow on darker pixels unchanged within a few % (02166 10.63 -> 10.63, 00664 11.91 -> 11.33).
+- 800T halation default 80 -> 60. Almost Dark (25) and 50D (50) within ~15% of 0.80; looks without glow byte-identical.
+- Test harness: FILMLUT_HALROUND=0 (the old glow), FILMLUT_HALAREA=lo,hi.
+- Open from the review: flat, hard-edged highlights (laundromat ceiling, pineapple leaves) - ours or his Capture One
+  export? - and cyan dusk skies (800T's white balance). Waiting for his camera originals.

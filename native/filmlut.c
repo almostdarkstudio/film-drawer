@@ -827,9 +827,17 @@ static void on_message_halo(j_common_ptr c) { (void)c; }
 #define HAL_CORE_LO 205.0f  /* output luminance where the glow starts to fade out (inside blown areas), */
 #define HAL_CORE_HI 240.0f  /* ... and is gone */
 #define HAL_COL 0.33f       /* how far the glow pulls what it covers towards its colour, */
+#define HAL_ROUND_K 0.82f   /* 0.81: the round glow's total matched to 0.80's on the 800T night frames */
+#define HAL_AREA_LO 0.15f   /* 0.81: near-white share of the wide neighbourhood from which a bright area stops counting, */
+#define HAL_AREA_HI 0.40f   /* ... and where only white-hot cells count */
 #define HAL_COLB 0.5f       /* ... less by this much on pixels already at white */
 
 static float smooth01(float lo, float hi, float v);
+
+static int g_halo_round = 1;    /* 0.81: round glows (0 = 0.80's, for comparison in the test harness) */
+void filmlut_set_halo_round(int on) { g_halo_round = on; }
+static float g_area_lo = HAL_AREA_LO, g_area_hi = HAL_AREA_HI;
+void filmlut_set_halo_area(float lo, float hi) { g_area_lo = lo; g_area_hi = hi; }   /* test harness only */
 
 /* Pre-pass: 1/8-scale decode -> source map -> glow. Returns 1 if built (H->g set). Any failure just means no halation.
  * use_preview: build it from the embedded preview instead (fast; for screen previews only). */
@@ -929,14 +937,59 @@ static int halo_build(const char *path, halo_t *H, int strength, int use_preview
         }
         memcpy(t, mid, n * sizeof(float));
         memcpy(w, mid, n * sizeof(float));
-        box_blur(t, tmp, H->w, H->h, r1);
-        box_blur(mid, tmp, H->w, H->h, r2);
-        box_blur(w, tmp, H->w, H->h, r3);
+        if (g_halo_round) {
+            /* 0.81: round glows. Before, each blur's result went through pow(gathered, HAL_P): that lifts a blur's faint
+             * outer tail, and a 3-pass box blur ends in a SQUARE (it is zero past 3 radii), so small lamps got soft
+             * orange squares (outside review of a reviewer's 800T night set; also in our own frames). Now the "glows
+             * less than in proportion" rule is applied to the light at its source (each source cell weighted by
+             * gathered^(HAL_P - 1)), and that is blurred once more, linearly, so the glow keeps the blur's smooth,
+             * near-Gaussian falloff. The second blur is wider (1/sqrt(HAL_P)): pow(kernel, HAL_P) of a Gaussian is a
+             * Gaussian that much wider, so a small lamp's glow keeps its size and brightness. */
+            float *src = (float *)malloc(n * sizeof(float));
+            float *acc[3]; int rk[3]; float Ak[3], Ck[3];
+            int k;
+            if (!src) { free(t); free(w); free(mid); free(tmp); free(m); free(km); return 0; }
+            memcpy(src, mid, n * sizeof(float));
+            /* 0.81: a large bright AREA (a dusk or daylight sky, a lit wall) is not a lamp: where near-white cells cover
+             * much of the wide neighbourhood, only white-hot cells (clipped in every channel) still count. Before, a
+             * bright sky glowed as a whole, and as the glow is kept off source cells, all of it landed on the dark wires
+             * and branches inside it: solid orange power lines (review). Lamps, signs and lit windows are clipped and
+             * small next to the wide radius: unchanged. */
+            memcpy(w, m, n * sizeof(float));
+            box_blur(w, tmp, H->w, H->h, r3);
+            for (i = 0; i < n; i++) {
+                float area = smooth01(g_area_lo, g_area_hi, w[i]);
+                src[i] *= 1.0f - area * (1.0f - km[i]);
+            }
+            memcpy(t, src, n * sizeof(float));
+            memcpy(mid, src, n * sizeof(float));
+            memcpy(w, src, n * sizeof(float));
+            acc[0] = t; acc[1] = mid; acc[2] = w;
+            rk[0] = r1; rk[1] = r2; rk[2] = r3;
+            Ak[0] = A1; Ak[1] = A2; Ak[2] = A3;
+            Ck[0] = HAL_C1; Ck[1] = HAL_C2; Ck[2] = HAL_C3;
+            for (k = 0; k < 3; k++) {
+                int r2k = (int)(rk[k] / 0.6325f + 0.5f);          /* 1 / sqrt(0.4) */
+                float A2k = 6.2832f * 3.0f * ((2 * r2k + 1) * (2 * r2k + 1) - 1) / 12.0f;
+                box_blur(acc[k], tmp, H->w, H->h, rk[k]);         /* light gathered round each cell */
+                for (i = 0; i < n; i++) {
+                    float q = Ak[k] * acc[k][i];
+                    acc[k][i] = src[i] > 0 ? src[i] * (float)pow(q > 0.05f ? q : 0.05f, HAL_P - 1.0f) : 0.0f;
+                }
+                box_blur(acc[k], tmp, H->w, H->h, r2k);
+                for (i = 0; i < n; i++) acc[k][i] = acc[k][i] > 0 ? HAL_ROUND_K * Ck[k] * A2k * acc[k][i] : 0.0f;
+            }
+            free(src);
+        } else {
+            box_blur(t, tmp, H->w, H->h, r1);
+            box_blur(mid, tmp, H->w, H->h, r2);
+            box_blur(w, tmp, H->w, H->h, r3);
+        }
         for (i = 0; i < n; i++) {
             /* (blurs can leave tiny negatives: pow of those is NaN) */
-            float g1 = HAL_C1 * (float)pow(t[i] > 0 ? A1 * t[i] : 0.0f, HAL_P);
-            float g2 = HAL_C2 * (float)pow(mid[i] > 0 ? A2 * mid[i] : 0.0f, HAL_P);
-            float g3 = HAL_C3 * (float)pow(w[i] > 0 ? A3 * w[i] : 0.0f, HAL_P) * (day + (1.0f - day) * DAY_WIDE);
+            float g1 = g_halo_round ? t[i] : HAL_C1 * (float)pow(t[i] > 0 ? A1 * t[i] : 0.0f, HAL_P);
+            float g2 = g_halo_round ? mid[i] : HAL_C2 * (float)pow(mid[i] > 0 ? A2 * mid[i] : 0.0f, HAL_P);
+            float g3 = (g_halo_round ? w[i] : HAL_C3 * (float)pow(w[i] > 0 ? A3 * w[i] : 0.0f, HAL_P)) * (day + (1.0f - day) * DAY_WIDE);
             float G = (g1 + g2 + g3) * (day + (1.0f - day) * HAL_DAY * dmild), g = 1.0f - (float)exp(-G);
             t[i] = G > 0 ? (g1 + 0.5f * g2) / G : 0;     /* colour: amber where the tight light dominates */
             w[i] = g * (1.0f - m[i]);                   /* not on the source cells themselves */
