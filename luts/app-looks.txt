@@ -60,7 +60,9 @@ almostdark  55  100  25  wb=3200:65:0:5500  gsize=115
 vision500t  35  wb=3200:65
 vision250d  30  wb=5500:65
 cs800t      58   100  45   -1  wb=3200:65  gtop=100
-cs50d       20   100  50   -2  wb=5500:65
+# 0.85: 50D halation 50 -> 40. Outside review: 50D glowed more than 800T (measured: the same light added as 800T at 45);
+# same mechanism (no remjet), but a slow, fine-grained stock should not outdo 800T. At 40 about 70% of 800T's glow.
+cs50d       20   100  40   -2  wb=5500:65
 k2383       30   80
 eterna      30
 ## Fuji & Agfa negative | Fuji

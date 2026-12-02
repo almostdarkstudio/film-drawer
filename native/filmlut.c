@@ -846,6 +846,15 @@ static float g_tint[4] = { 0.445f, 0.2625f, 0.0825f, 0.1425f };
  * cells keeps its glow, and never more than ^HAL_P gives (a first try let small lamps glow 40% MORE: 100% check): lone lamps unchanged, a ceiling of downlights or a canopy
  * band builds far less haze (forecourts 88%). A knee on the summed glow could not tell them apart (it cut lone lamps too). */
 static float g_pwide = 0.2f, g_qref = 150.0f;
+/* 0.85: light is counted in map cells, and the map is 1/8 of the photo: the same scene had more cells at L size (7952
+ * px) than at M (5168), and as glow grows as light^HAL_P, L frames glowed 24-37% more (an outside reviewer's L-size
+ * set still read "too strong"; the globe sign on a canopy, 1712 cells at L, got the big-core boost as if 2.4x larger).
+ * Light is now counted per M-size cell: (g_ref_w / map width)^2. M frames (the tuning set, README examples): x1; L
+ * frames ~20% less glow than 0.84, matching real 800T scans better. (Anchoring to L was tried and reverted.) */
+static float g_ref_w = 646.0f;
+static int g_res_norm = 1;
+void filmlut_set_res_norm(int on) { g_res_norm = on; }
+void filmlut_set_ref_w(float w) { if (w > 0) g_ref_w = w; }
 static int g_cluster_by_count = 1, g_core_lab = 1;
 static float g_big_p = 0.55f, g_big_ref = 120.0f;   /* 0.84: garage tube red 3.9 -> 6.2 (review target); lamps 100% */
 void filmlut_set_big(float p, float ref) { g_big_p = p; if (ref > 0) g_big_ref = ref; }   /* 0.84: compress by the number of separate sources (0 = 0.83's size rule) */
@@ -995,6 +1004,7 @@ static int halo_build(const char *path, halo_t *H, int strength, int use_preview
              * compressed, never one large source (0.83 trimmed a lone strip light as if it were a cluster: review). */
             int *lab = g_cluster_by_count ? (int *)malloc(n * sizeof(int)) : NULL;
             float *blob = NULL;
+            int nbl = 0;
             if (lab) {
                 int *stk = (int *)malloc(n * sizeof(int)), nb = 0;
                 size_t j;
@@ -1019,6 +1029,7 @@ static int halo_build(const char *path, halo_t *H, int strength, int use_preview
                     }
                     free(stk);
                     blob = (float *)calloc(nb > 0 ? nb : 1, sizeof(float));
+                    nbl = nb;
                     if (blob) for (j = 0; j < n; j++) if (lab[j] >= 0) blob[lab[j]] += src[j];
                 }
                 if (!blob) { free(lab); lab = NULL; }
@@ -1030,6 +1041,8 @@ static int halo_build(const char *path, halo_t *H, int strength, int use_preview
             rk[0] = r1; rk[1] = r2; rk[2] = r3;
             Ak[0] = A1; Ak[1] = A2; Ak[2] = A3;
             Ck[0] = HAL_C1; Ck[1] = HAL_C2; Ck[2] = HAL_C3;
+            float rs = g_res_norm ? (g_ref_w / H->w) * (g_ref_w / H->w) : 1.0f;
+            if (blob) for (i = 0; i < (size_t)nbl; i++) blob[i] *= rs;
             for (k = 0; k < 3; k++) {
                 int r2k = (int)(rk[k] / 0.6325f + 0.5f);          /* 1 / sqrt(0.4) */
                 float A2k = 6.2832f * 3.0f * ((2 * r2k + 1) * (2 * r2k + 1) - 1) / 12.0f;
@@ -1037,7 +1050,7 @@ static int halo_build(const char *path, halo_t *H, int strength, int use_preview
                 float Pk = k == 0 ? HAL_P : g_pwide;       /* 0.83: mid and wide parts grow less with gathered light */
                 float comp = (float)pow(g_qref, HAL_P - Pk); /* ... a lamp of g_qref cells keeps its glow */
                 for (i = 0; i < n; i++) {
-                    float q = Ak[k] * acc[k][i];
+                    float q = Ak[k] * acc[k][i] * rs;
                     float qq = q > 0.05f ? q : 0.05f, wo = (float)pow(qq, HAL_P - 1.0f), wn;
                     if (lab) {
                         /* 0.84: how many sources' worth of light is gathered here: all of it / this source's own (at most
@@ -1059,7 +1072,7 @@ static int halo_build(const char *path, halo_t *H, int strength, int use_preview
                     acc[k][i] = src[i] > 0 ? src[i] * wn : 0.0f;
                 }
                 box_blur(acc[k], tmp, H->w, H->h, r2k);
-                for (i = 0; i < n; i++) acc[k][i] = acc[k][i] > 0 ? HAL_ROUND_K * Ck[k] * A2k * acc[k][i] : 0.0f;
+                for (i = 0; i < n; i++) acc[k][i] = acc[k][i] > 0 ? HAL_ROUND_K * Ck[k] * A2k * rs * acc[k][i] : 0.0f;
             }
             free(src); free(lab); free(blob);
         } else {

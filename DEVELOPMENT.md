@@ -1219,3 +1219,35 @@ house frame (DSC02166) was the one that worked.
 - README examples re-rendered with 0.84 (garage) and current looks (coast Tri-X, field 400H; grain now finer than the
   0.60/0.61 renders), Film white balance through FilmBalanceTest on the camera originals.
 - Test harness: FILMLUT_CLCOUNT=0 (0.83's size rule) / 2 (label every source cell), FILMLUT_BIG=p,ref.
+
+## 0.85: glow no longer depends on the JPEG size; 50D below 800T
+- A reviewer's 35 night originals through 9 stocks (private). Outside review:
+  50D halated MORE than 800T over the canopy (measured: the same light as 800T at 45), and 800T's canopy glow was still
+  "a bit of a cloud" above the roof, guessed to be the globe sign and the green strip joined into one core.
+- They were not joined (the green strip is not clipped in every channel): the globe alone is a core of 1712 map cells.
+  The real cause: light was counted in map cells, the map is 1/8 of the photo, so an L-size JPEG (7952 px, the reviewer's
+  and 31 of our 40 test frames) has 2.4x the cells of an M (5168): glow (light^0.4) 24-37% stronger at L than at M for
+  the same scene, and big cores got a bigger boost. Now counted per M-size cell ((646 / map width)^2): M frames
+  byte-identical (README garage: same pixels; only its embedded screen preview changes, which now matches the photo),
+  L within 8-12% of M (was 24-37%). The reviewer's 800T set vs real scans (red added, near / far rings): 0.84 53.4 / 34.9,
+  0.85 50.3 / 32.6, real 40.8 / 29.5. Canopy cloud above the roof mostly gone at 100%. (Anchoring to L instead, so L
+  frames stay as 0.84, was tried and reverted; FILMLUT_REFW=994 in the harness.)
+- 50D halation 50 -> 40 (about 70% of 800T's glow; slow, fine-grained stock, same no-remjet mechanism).
+- Also found, not changed (look decisions): 50D clips warm whites under tungsten (its table pushes bright tones ~+30,
+  then film white balance adds the warmth; Portra rolls off and does not); 500T / Almost Dark pin blue in dusk skies.
+- Test harness: FILMLUT_RESNORM=0 (0.84's per-cell light).
+- Portra 800 floor 21/13/4 -> 18/14/12 (black (23,16,7) -> (20,17,15)). Outside review: its deepest tones went
+  brown-sepia on any mostly-dark frame (night sky over a forecourt, dark desk backgrounds; Portra 400 near-neutral there):
+  the 0.59 "warm-brown floor" suited shade in daylight, not night. Dark areas of the reviewer's night frames R-B 15 -> 5; the
+  warmth above input ~96 is the look's own and unchanged (grey ramp identical from 96 up). Portraits (daylight and
+  indoor warm skin): faces (tones 90-170) blue +2..4 only, shaded skin and hair blue +4..6. Sheets: Film Drawer test
+  set/portra800-floor-0.85. `luts/greyramp.py` prints a look's grey ramp.
+- Almost Dark (luts/almostdark.py grade), from an outside review of the reviewer's set ("leans olive or lime instead of amber"
+  on a sodium-lit crosswalk, a warm shower wall, lit windows) and a colourist's walkthrough the user liked ("cooler and
+  greener shadows ... makes the skin tone stand out"):
+  - the shift toward gold stops at amber (hue window 26-34 up, 38-46 down; was on to 88);
+  - an amber guard: dark-to-mid saturated yellows (hue 42-62, L < ~0.6) turn back toward hue 40 (AMBER 0.7); the
+    crosswalk road 48 -> 43 deg (camera 41, 500T 43, Portra 40); bright yellows (a lit sign) keep their hue;
+  - the cinema split: teal-green in the low mids of neutral and cool tones only (SPLIT -.014/.004/.012, peak L ~0.15,
+    none at black, none on warm colours): grey 40 (27,30,33) -> (24,31,36); skin, lamplight, black and white unchanged.
+  Sheets: Film Drawer test set/almostdark-split.

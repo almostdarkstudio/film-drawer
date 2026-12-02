@@ -74,6 +74,10 @@ int main(int argc, char **argv)
         if (o) { void filmlut_set_red_src(int); filmlut_set_red_src(atoi(o)); }
         o = getenv("FILMLUT_GLOWTINT");   /* "g0,g1,b0,b1" */
         if (o) { void filmlut_set_glow_tint(float, float, float, float); float v[4] = {0.28f, 0.30f, 0.03f, 0.12f}; sscanf(o, "%f,%f,%f,%f", &v[0], &v[1], &v[2], &v[3]); filmlut_set_glow_tint(v[0], v[1], v[2], v[3]); }
+        o = getenv("FILMLUT_RESNORM");
+        if (o) { void filmlut_set_res_norm(int); filmlut_set_res_norm(atoi(o)); }
+        o = getenv("FILMLUT_REFW");
+        if (o) { void filmlut_set_ref_w(float); filmlut_set_ref_w((float)atof(o)); }
         o = getenv("FILMLUT_BIG");        /* "p,ref" */
         if (o) { void filmlut_set_big(float, float); float pp = 0, rr = 0; sscanf(o, "%f,%f", &pp, &rr); filmlut_set_big(pp, rr); }
         o = getenv("FILMLUT_CLCOUNT");

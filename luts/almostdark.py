@@ -91,10 +91,13 @@ def grade(c):
     # orange to gold. Skin (hue ~6-34, most below 30) overlaps lamplit stone (~25-45): the boost starts higher, and
     # the shift toward gold only from 30 (on skin it read yellow: daylight skin hue 26 -> 34, the user)
     warm = (smoothstep(20, 38, h) * (1 - smoothstep(55, 88, h)))[..., None]
-    gold = (smoothstep(30, 42, h) * (1 - smoothstep(55, 88, h)))[..., None]
+    # 0.85: the shift toward gold (G up, B down) ran on to hue 88, so already-yellow light (a yellow sign, a sodium-lit
+    # road, hue ~50-60) was pushed on toward lime/olive (review: "leans olive or lime instead of amber"). Now it
+    # stops at amber: full to 44, none from 54.
+    gold = (smoothstep(26, 34, h) * (1 - smoothstep(38, 46, h)))[..., None]
     # very saturated oranges (sodium-lit branches) toward amber as well, so the night set sits together (review:
     # the bird table "near-orange ... at the edge of the range"); skin is never this saturated, tail lights are redder
-    gold = np.maximum(gold, (smoothstep(.45, .75, sat[..., 0]) * smoothstep(12, 24, h) * (1 - smoothstep(55, 88, h)))[..., None])
+    gold = np.maximum(gold, (smoothstep(.45, .75, sat[..., 0]) * smoothstep(12, 24, h) * (1 - smoothstep(38, 46, h)))[..., None])
     # lit surfaces, not near-whites (cream would turn yellow) nor the brightest tones; only clear colours (in pale
     # ones the hue swings between neighbouring LUT entries, and the hue bands drew steps)
     lit = smoothstep(.10, .30, L) * (1 - .7 * smoothstep(.45, .85, L)) * smoothstep(.06, .24, sat)  # less on bright (daylight) skin
@@ -143,7 +146,41 @@ def grade(c):
     t = np.clip((L - s) / (1 - s), 0, 1)
     L2 = np.where(L > s, s + (1 - s) * t * (1 - a * t), L)
     c = c * np.where(L > 1e-4, L2 / np.maximum(L, 1e-4), 1)
+    # 0.85: amber, not olive. The base look (warm blue cut) and the richer lamplight carried sodium-lit roads and warm
+    # walls from hue ~41 (camera) to ~48 at saturation 0.7: a dark, dense yellow reads olive or lime (review: crosswalk
+    # road, shower wall, lit windows; Portra and 500T hold ~40). Dark-to-mid saturated yellows (hue 42-62, L below
+    # ~0.6) turn back toward hue 40 by pulling green down; bright yellows (a lit sign) keep their hue.
+    c = np.clip(c, 0, 1)
+    r, g, b = c[..., 0], c[..., 1], c[..., 2]
+    mx, mn = c.max(-1), c.min(-1)
+    d = np.maximum(mx - mn, 1e-6)
+    h = np.where(mx == r, ((g - b) / d) % 6, np.where(mx == g, (b - r) / d + 2, (r - g) / d + 4)) * 60
+    s2 = (mx - mn) / np.maximum(mx, 1e-3)
+    L = c @ W
+    amb = (smoothstep(40, 46, h) * (1 - smoothstep(58, 66, h)) * smoothstep(.25, .45, s2)
+           * (1 - smoothstep(.50, .70, L)) * (mx == r))
+    g_t = b + (40 / 60) * (r - b)                                          # the green that gives hue 40
+    c[..., 1] = g - AMBER * amb * np.maximum(g - g_t, 0)
+    # 0.85: the cinema split (the user, from a colourist's walkthrough: "cooler and greener shadows ... makes the skin
+    # tone stand out"; the look "has Almost Dark vibes"). A faint teal-green in the LOW MIDS of neutral and cool tones
+    # (L ~0.06-0.35, peak ~0.15), nothing at black (night blacks stay neutral: review) and nothing on warm colours (skin,
+    # lamplight, wood keep their amber, and stand out against it).
+    c = np.clip(c, 0, 1)
+    r, g, b = c[..., 0], c[..., 1], c[..., 2]
+    mx, mn = c.max(-1), c.min(-1)
+    d = np.maximum(mx - mn, 1e-6)
+    h = np.where(mx == r, ((g - b) / d) % 6, np.where(mx == g, (b - r) / d + 2, (r - g) / d + 4)) * 60
+    s2 = (mx - mn) / np.maximum(mx, 1e-3)
+    L = c @ W
+    hh = np.where(h > 180, h - 360, h)                                     # reds either side of 0
+    warmish = smoothstep(.06, .20, s2) * smoothstep(-35, -15, hh) * (1 - smoothstep(65, 85, hh))
+    band = smoothstep(.03, .12, L) * (1 - smoothstep(.20, .38, L))
+    c = c + (band * (1 - warmish))[..., None] * SPLIT
     return np.clip(c, 0, 1)
+
+
+AMBER = 0.7                             # how far dark yellows turn back to amber
+SPLIT = np.array([-.014, .004, .012])   # teal-green in the low mids (x255: R -3.6, G +1, B +3)
 
 
 def main(src, dst):

@@ -15,7 +15,7 @@
 # 0.52: cs800t is matched to real scans on top (scan800t in assemble.py).
 # 0.59: a slightly lifted blue-green floor (floor_*, applied last), as CineStill scans keep in deep shadows.
 # 0.82: saturated greens (green neon, lit canopies) went aqua: half way back to the camera's hue (outside review).
-cs800t   keep_hue=0.8  yellow=0.80  green=0.81  toe_r=18  toe_g=22.5  toe_b=27  toe_p=2.5  mid=18  scan800t=1  floor_r=2  floor_g=7  floor_b=7  green_back=0.5
+cs800t   keep_hue=0.8  yellow=0.80  green=0.81  toe_r=18  toe_g=22.5  toe_b=27  toe_p=2.5  mid=18  scan800t=1  floor_r=3  floor_g=1  floor_b=-2  floor_p=3  band_r=3  band_g=-1  band_b=-6  band_at=0.12  green_back=0.5
 # 0.53: Portra 400 was too strong against 78 real scans (skin saturation 43, real 35-40): less in warm colours, some in
 # blues and greens. Better on every held-out split of the photographers.
 portra400  warm=0.80  blue=0.92  leaf=0.90  skin_shift=4  green_sat=0.70  floor_r=6  floor_g=4  floor_b=0  floor_p=4
@@ -27,7 +27,10 @@ velvia50   blue=1.50
 # 0.54: the rest of the Kodak and Fuji looks against real scans; changed where better on nearly all held-out splits.
 fuji400h   warm=0.74  blue=0.90  leaf=0.84  green_hue=26  green_sat=0.65  sat=0.76  warm_sat=1.0  bal_r=32  bal_g=35  bal_b=34  shoulder=0.35  shoulder_from=0.6  floor_r=12  floor_g=14  floor_b=14  floor_p=3  band_g=7  band_b=6
 superia400 warm=0.74  blue=0.95  leaf=0.95  green_hue=12  skin_shift=-3  warm_sat=0.92  floor_r=2  floor_g=12  floor_b=9  floor_p=2.5
-portra800  warm=0.86  blue=0.92  leaf=0.90  skin_shift=4  green_sat=0.74  floor_r=21  floor_g=13  floor_b=4  floor_p=3
+# 0.85: the warm-brown floor (21/13/4: black (23,16,7)) turned night skies and dark backgrounds muddy brown (outside
+# review of a reviewer's night set: "a lab scan's night blacks sit near neutral, at most faintly warm"; Portra 400 next
+# to it near-neutral). Same lift, near-neutral and faintly warm: black (20,17,15); the warmth stays in the mids and highlights (the look's own).
+portra800  warm=0.86  blue=0.92  leaf=0.90  skin_shift=4  green_sat=0.74  floor_r=18  floor_g=14  floor_b=12  floor_p=3
 ekta100vs  warm=0.87  blue=1.40  leaf=1.15
 # 0.59: Gold 200 against the user's own lab scans (two rolls) and an outside review: shaded skin went red-magenta
 # (towards yellow-orange: skin_shift), shadows cool (a warm, slightly lifted floor), warm tones a touch flat (warm_sat,
@@ -40,7 +43,7 @@ gold200   skin_shift=7  warm_sat=1.05  bal_r=7  bal_g=2  bal_b=-7  hi_r=9  hi_g=
 # 0.59: Vision3 500T against the user's own ECN-2 roll (36 frames, Noritsu) and an outside review: blacks were fully
 # crushed and cool (the scans keep lifted, slightly warm blacks: a floor kept to the blacks, floor_p 5, as p 3 paled the
 # skin); dusk skies dull (blue_sat; still less blue than CineStill); daylight skin a touch drained (warm_sat).
-vision500t   warm_sat=1.10  blue_sat=1.25  floor_r=21  floor_g=15  floor_b=11  floor_p=5
+vision500t   warm_sat=1.10  blue_sat=1.25  floor_r=11  floor_g=10  floor_b=7  floor_p=5
 # 0.59: Tri-X and HP5 (the same curve) crowded the top of the range against white: sunlit fur at 206-238 in the camera's
 # JPEG came out at 232-250 with little texture (outside review: "clipped highlights ... reads as digital"). A longer
 # shoulder spreads it to 222-249; mid grey 147 -> 146.
