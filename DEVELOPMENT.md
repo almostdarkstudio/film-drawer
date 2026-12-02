@@ -1205,3 +1205,17 @@ house frame (DSC02166) was the one that worked.
   lamps unchanged (100% crop of a small lamp: 6.40 -> 6.17; car park 98%, house 93% of the glow), forecourt canopies
   91-93%. Also applies to 50D and Almost Dark (same glow colour and cluster rule).
 - Test harness: FILMLUT_GLOWTINT=g0,g1,b0,b1, FILMLUT_PWIDE=p,qref, FILMLUT_GLOWKNEE=k,max (off by default).
+
+## 0.84: a lone strip light keeps its halo
+- Re-rendering the README garage (DSC02173, now kept in samples/readme with the coast and field originals) showed 0.83
+  had taken most of the strip light's halo (red added 3.9; 0.80 8.4): the cluster rule counted one long bright source as
+  a cluster. Outside review: "a bug, not a tuning choice"; target about half way, ~6.2.
+- Clusters are now counted, not measured: connected groups of CORE cells (white-hot, km > 0.5) are labelled as separate
+  sources (blob = each one's light; labelling every source cell joined downlights with their lit ceiling into one).
+  The mid and wide weight is multiplied by (gathered / own)^(0.2 - 0.4): one source, any size, x1; N similar sources
+  grow as N^0.2. And one large core glows closer to in proportion: above 120 cells, x (own / 120)^(0.55 - 0.4).
+  Strength 45 kept (55 lifted every lamp ~25%). Garage 3.9 -> 6.2; vs 0.83: car park 100%, Ouvert 102%, Metro 108%,
+  Dotonbori 103%, San Petroleum 116% (its large star sign blooms again), house windows 108%.
+- README examples re-rendered with 0.84 (garage) and current looks (coast Tri-X, field 400H; grain now finer than the
+  0.60/0.61 renders), Film white balance through FilmBalanceTest on the camera originals.
+- Test harness: FILMLUT_CLCOUNT=0 (0.83's size rule) / 2 (label every source cell), FILMLUT_BIG=p,ref.

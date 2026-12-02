@@ -73,8 +73,10 @@ several looks have changed: see the [releases](../../releases).
 | ![Field by the sea with a tractor, camera JPEG](docs/examples/field-camera.jpg) | ![The same photo in Fuji 400H](docs/examples/field-fuji-400h.jpg) |
 
 *Sony a7R II, with the app's own engine and default settings for each look: colour or black and white tones, grain,
-and for CineStill the red halation around the lights and the film's white balance. CineStill 800T made with 0.65, Tri-X
-with 0.60, Fuji 400H with 0.61; resized for this page, no other editing. Photos: Almost Dark Studio.*
+and for CineStill the halation around the lights and the film's white balance. All made with 0.84; resized for this
+page, no other editing. Photos: Almost Dark Studio. The straight-from-camera originals are on the
+[examples-originals](https://github.com/almostdarkstudio/film-drawer/releases/tag/examples-originals) release, to
+reproduce these yourself.*
 
 ## Screenshots
 | | |

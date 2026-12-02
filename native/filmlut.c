@@ -846,6 +846,10 @@ static float g_tint[4] = { 0.445f, 0.2625f, 0.0825f, 0.1425f };
  * cells keeps its glow, and never more than ^HAL_P gives (a first try let small lamps glow 40% MORE: 100% check): lone lamps unchanged, a ceiling of downlights or a canopy
  * band builds far less haze (forecourts 88%). A knee on the summed glow could not tell them apart (it cut lone lamps too). */
 static float g_pwide = 0.2f, g_qref = 150.0f;
+static int g_cluster_by_count = 1, g_core_lab = 1;
+static float g_big_p = 0.55f, g_big_ref = 120.0f;   /* 0.84: garage tube red 3.9 -> 6.2 (review target); lamps 100% */
+void filmlut_set_big(float p, float ref) { g_big_p = p; if (ref > 0) g_big_ref = ref; }   /* 0.84: compress by the number of separate sources (0 = 0.83's size rule) */
+void filmlut_set_cluster_by_count(int on) { g_cluster_by_count = on > 0; g_core_lab = on != 2; }   /* 2: label every source cell */
 void filmlut_set_pwide(float p, float q) { g_pwide = p > 0 ? p : HAL_P; g_qref = q > 0 ? q : 1.0f; }
 static float g_knee = 2.0f, g_kmax = 3.0f;                 /* glow above the knee levels off towards kmax (knee >= 1: off) */
 void filmlut_set_glow_tint(float g0, float g1, float b0, float b1) { g_tint[0] = g0; g_tint[1] = g1; g_tint[2] = b0; g_tint[3] = b1; }
@@ -985,6 +989,40 @@ static int halo_build(const char *path, halo_t *H, int strength, int use_preview
                 float area = smooth01(g_area_lo, g_area_hi, w[i]);
                 src[i] *= 1.0f - area * (1.0f - km[i]);
             }
+            /* 0.84: separate light sources. Each connected group of CORE cells (white-hot: clipped in every channel; a
+             * lamp, a whole tube) is one source; blob[] = its total light. Cores, not every source cell: downlights in a
+             * lit ceiling joined up with the ceiling into one blob and the forecourts counted as one source (review). Used below so that only SEVERAL sources near each other are
+             * compressed, never one large source (0.83 trimmed a lone strip light as if it were a cluster: review). */
+            int *lab = g_cluster_by_count ? (int *)malloc(n * sizeof(int)) : NULL;
+            float *blob = NULL;
+            if (lab) {
+                int *stk = (int *)malloc(n * sizeof(int)), nb = 0;
+                size_t j;
+                for (j = 0; j < n; j++) lab[j] = -1;
+                if (stk) {
+                    for (j = 0; j < n; j++) {
+                        int sp = 0;
+                        if (!(g_core_lab ? km[j] > 0.5f : src[j] > 0.05f) || lab[j] >= 0) continue;
+                        lab[j] = nb; stk[sp++] = (int)j;
+                        while (sp) {
+                            int c = stk[--sp], cx = c % H->w, cy = c / H->w, d;
+                            for (d = 0; d < 8; d++) {
+                                int dx = d == 0 ? 1 : d == 1 ? -1 : d == 2 ? 0 : d == 3 ? 0 : d == 4 ? 1 : d == 5 ? 1 : -1;
+                                int dy = d == 0 ? 0 : d == 1 ? 0 : d == 2 ? 1 : d == 3 ? -1 : d == 4 ? 1 : d == 5 ? -1 : d == 6 ? 1 : -1;
+                                int nx = cx + dx, ny = cy + dy, nc;
+                                if (nx < 0 || ny < 0 || nx >= H->w || ny >= H->h) continue;
+                                nc = ny * H->w + nx;
+                                if (lab[nc] < 0 && (g_core_lab ? km[nc] > 0.5f : src[nc] > 0.05f)) { lab[nc] = nb; stk[sp++] = nc; }
+                            }
+                        }
+                        nb++;
+                    }
+                    free(stk);
+                    blob = (float *)calloc(nb > 0 ? nb : 1, sizeof(float));
+                    if (blob) for (j = 0; j < n; j++) if (lab[j] >= 0) blob[lab[j]] += src[j];
+                }
+                if (!blob) { free(lab); lab = NULL; }
+            }
             memcpy(t, src, n * sizeof(float));
             memcpy(mid, src, n * sizeof(float));
             memcpy(w, src, n * sizeof(float));
@@ -1000,13 +1038,30 @@ static int halo_build(const char *path, halo_t *H, int strength, int use_preview
                 float comp = (float)pow(g_qref, HAL_P - Pk); /* ... a lamp of g_qref cells keeps its glow */
                 for (i = 0; i < n; i++) {
                     float q = Ak[k] * acc[k][i];
-                    float qq = q > 0.05f ? q : 0.05f, wo = (float)pow(qq, HAL_P - 1.0f), wn = comp * (float)pow(qq, Pk - 1.0f);
-                    acc[k][i] = src[i] > 0 ? src[i] * (wn < wo ? wn : wo) : 0.0f;   /* never more than before: small lamps keep theirs */
+                    float qq = q > 0.05f ? q : 0.05f, wo = (float)pow(qq, HAL_P - 1.0f), wn;
+                    if (lab) {
+                        /* 0.84: how many sources' worth of light is gathered here: all of it / this source's own (at most
+                         * its whole blob). One source, however large: 1, the weight as in 0.82. N similar sources: the
+                         * extra compression (ratio)^(Pk - HAL_P) makes their glow grow as N^Pk, not N^HAL_P. */
+                        float own = lab[i] >= 0 ? blob[lab[i]] : qq, ratio;
+                        if (own > qq) own = qq;
+                        ratio = qq / (own > 0.05f ? own : 0.05f);
+                        wn = wo * (k == 0 ? 1.0f : (float)pow(ratio, Pk - HAL_P));
+                        /* 0.84: one LARGE source (a strip light) glows closer to in proportion to its light than a small
+                         * lamp: above g_big_ref cells of its own core, its weight grows as (own / ref)^(g_big_p - HAL_P).
+                         * Small lamps (below ref) are untouched. 0.83's garage tube had lost most of its halo (review). */
+                        if (g_big_p > HAL_P && lab[i] >= 0 && blob[lab[i]] > g_big_ref)
+                            wn *= (float)pow(blob[lab[i]] / g_big_ref, g_big_p - HAL_P);
+                    } else {
+                        wn = comp * (float)pow(qq, Pk - 1.0f);
+                        if (wn > wo) wn = wo;                       /* 0.83: never more than before */
+                    }
+                    acc[k][i] = src[i] > 0 ? src[i] * wn : 0.0f;
                 }
                 box_blur(acc[k], tmp, H->w, H->h, r2k);
                 for (i = 0; i < n; i++) acc[k][i] = acc[k][i] > 0 ? HAL_ROUND_K * Ck[k] * A2k * acc[k][i] : 0.0f;
             }
-            free(src);
+            free(src); free(lab); free(blob);
         } else {
             box_blur(t, tmp, H->w, H->h, r1);
             box_blur(mid, tmp, H->w, H->h, r2);
