@@ -78,6 +78,8 @@ int main(int argc, char **argv)
         if (o) { void filmlut_set_res_norm(int); filmlut_set_res_norm(atoi(o)); }
         o = getenv("FILMLUT_REFW");
         if (o) { void filmlut_set_ref_w(float); filmlut_set_ref_w((float)atof(o)); }
+        o = getenv("FILMLUT_STRIPS");     /* 0: 0.87's halation (no strip-light rims) */
+        if (o) { void filmlut_set_strips(int); filmlut_set_strips(atoi(o)); }
         o = getenv("FILMLUT_RMID2");
         if (o) { void filmlut_set_rmid2(float); filmlut_set_rmid2((float)atof(o)); }
         o = getenv("FILMLUT_RMID");

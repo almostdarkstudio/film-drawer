@@ -1292,3 +1292,31 @@ house frame (DSC02166) was the one that worked.
   moves off the faces onto the flames); none "barely there", the review's condition for raising wide to 1.0.
 - Test harness: FILMLUT_KSCALE=tight,mid,wide FILMLUT_RMID= FILMLUT_RMID2= (0.86 = KSCALE=1,1,1 RMID=1).
   Sheets: Film Drawer test set/800t-halo-0.87 (round3-*, quiet-*).
+
+## 0.88: strip lights get a tight red-orange rim instead of a haze
+- A tester's README garage remark ("the early versions suited the garage") led to checking strips against the 64 real
+  800T scans (tubes.py: elongated clipped blobs, colour beside them by distance, side only). 16 clean strips (a tube, a
+  ceiling panel, a lit window's edges, sparks): a tight rim hugging the light, white core inside, glow down to 8% of
+  its peak by 1.5-3% of the frame width, 3% by 3-6%; added green/red 0.23 next to it (red-orange). Round lamps keep a
+  far tail (~40%). 0.87 beside a strip (strip/tubeglow.py: render minus the same render without halation): no rim, a
+  haze growing outward (garage tube 5 next to it, 34 at 3-6%), green/red 0.45.
+- Causes: the glow faded out on the bright pixels just beside a tube (0.60's fade from luminance 205, 0.82's
+  coloured-light rule on the brightest channel), exactly where film draws the rim; and 0.84's big-source boost
+  raised all three stages, the wide one too.
+- Now, for core blobs above 120 cells, by elongation (second moments, length/width 3..6; globes and signs keep 0.87):
+  the boost goes to the tight stage and a faint wide one; the strips' tight light (and their dimmer stretches nearby)
+  is the "band"; its share colours the glow red-orange, orange nearest the tube; inside it the glow fades only on
+  clipped and coloured pixels, and what it covers is pulled towards its colour; not inside the core's own soft edge
+  (core map dilated one cell); scaled for weaker glows by (strength/45)^3. Constants STRIP_* in filmlut.c.
+- Outside review, four rounds: I (rim right, salmon-pink: an added glow cannot remove the blue of a near-white
+  surround, hence the pull), T (thin tubes orange edge to edge), U (white lift: tubes fatter, rim too bright, 50D like
+  800T), V ("V is the one"). Dropped on the way: weighting by how dark the surface is (erased the rim: a tube's
+  surround is bright), a lifted white edge, measuring the share against nearby glow only (red blocks), counting a lit
+  side face as part of the tube (no visible change).
+- Measured: strips green/red next to the light 0.18 (real 0.23); round lamps at the same positions: other night
+  frames identical, a reviewer's set +2.8 at the light (towards real), mid/far within 0.6. 50D keeps ~75% of 800T's
+  glow with a softer rim; Almost Dark about unchanged. FILMLUT_STRIPS=0 reproduces 0.87 byte for byte. ~6% more time
+  for the glow on the PC.
+- Known limit: a tube with a lit side face (a reviewer's pineapples frame) gets the rim only on its open side; past the
+  face it arrives as amber.
+- Sheets: Film Drawer test set/strip-lights (round1-3 and V).

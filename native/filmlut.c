@@ -712,12 +712,14 @@ typedef struct {
     float wx, wy, ww, wh;
     int *cx;
     float *cwx, *gmax, *kmax;
+    float *sf;                  /* 0.88: share of the glow that is a strip light's band (NULL: none) */
+    float *kd;                  /* 0.88: white-hot cores dilated one cell (the band starts outside them) */
 } halo_t;
 
 static void halo_free(halo_t *H)
 {
-    free(H->g); free(H->c); free(H->k); free(H->cx); free(H->cwx); free(H->gmax); free(H->kmax);
-    H->g = H->c = H->k = H->cwx = H->gmax = H->kmax = NULL;
+    free(H->g); free(H->c); free(H->k); free(H->cx); free(H->cwx); free(H->gmax); free(H->kmax); free(H->sf); free(H->kd);
+    H->g = H->c = H->k = H->cwx = H->gmax = H->kmax = H->sf = H->kd = NULL;
     H->cx = NULL;
     H->cw = 0;
 }
@@ -863,6 +865,45 @@ static float g_ref_w = 646.0f;
  * wide 1.0 by the outside review ("K is the one": N2 put the 0.86 haze back above the canopy and on a facade; measured:
  * wide 1.0 = 0.86's haze at 400-600 px above the globe). Quiet single lamps lose 5-18% at the light (car park 6%,
  * garage tube 5%, fire 18%), none "barely there". Shared by every glow look (800T, 50D, Almost Dark). */
+/* 0.88: strip lights. Real 800T strips (tubes, a lit window's edges, sparks; 16 in the 64 reference scans) show a tight
+ * red-orange rim hugging the light, white core inside, and almost no haze: the glow beside a strip falls to ~8% of its
+ * peak by 1.5-3% of the frame width (round lamps keep a far tail of ~40%). 0.84-0.87 gave tubes the opposite: no rim and
+ * a brown haze growing outward (garage tube: 5 next to it, 34 at 3-6%). Two causes: the glow faded out on the bright
+ * pixels right beside a tube (HAL_CORE_LO, the coloured-light rule), exactly where film draws the rim; and 0.84's
+ * big-source boost raised all three stages, the wide one too. Now, for core blobs above g_big_ref cells, by how
+ * ELONGATED they are (second moments; length/width STRIP_EL_LO..HI, so a globe or a sign keeps 0.87's glow):
+ * - their extra weight goes to the tight stage (exponent STRIP_E[0]) and a faint wide one (STRIP_E[2]), not the mid;
+ * - the tight light of strips (and of their dimmer, unclipped stretches nearby: STRIP_RAMP, so the rim fades in with
+ *   brightness instead of switching on where clipping starts) is the "band"; its share of the glow (x STRIP_BAND)
+ *   colours the glow red-orange (c = STRIP_C + STRIP_GRAD x the usual amber share: orange nearest the tube), pulls
+ *   what it covers towards that colour (STRIP_PULL: over the near-white surround a screen alone went salmon-pink), and
+ *   inside it the glow fades only on clipped and coloured pixels (STRIP_CORE_LO/HI, white-hot at full resolution,
+ *   the coloured-light rule on saturated pixels only), blended by STRIP_FADE x the share; elsewhere 0.87's fade;
+ * - not inside the core's own soft edge (the core map dilated one cell): the tube and its edge render as in 0.87 and
+ *   the rim starts beyond them (lifting that edge to white made tubes look fatter; shielding it drew a grey line);
+ * - scaled for weaker glows by (strength / 45)^STRIP_SPOW: 50D a soft peach rim, Almost Dark about unchanged.
+ * Outside review, four rounds (pink, orange tubes, fat tubes, then "V is the one"). Measured: strips' added green/red
+ * next to the light 0.18 (real 0.23, 0.87 0.45); round lamps at the same positions unchanged on the other night frames,
+ * a reviewer's set +2.8 at the light (towards real), mid/far within 0.6. Known limit: a tube with a lit side face
+ * (a reviewer's pineapples frame) gets the rim only on its open side; past the face it arrives as amber. */
+#define STRIP_EL_LO 3.0f
+#define STRIP_EL_HI 6.0f
+#define STRIP_RAMP 0.02f
+#define STRIP_BAND 1.5f
+#define STRIP_C (-0.8f)
+#define STRIP_GRAD 0.5f
+#define STRIP_PULL 0.6f
+#define STRIP_SPOW 3.0f
+#define STRIP_FADE 3.0f
+#define STRIP_CORE_LO 230.0f
+#define STRIP_CORE_HI 250.0f
+#define STRIP_WH_LO 0.86f
+#define STRIP_WH_HI 0.96f
+#define STRIP_SAT_LO 0.15f
+#define STRIP_SAT_HI 0.35f
+static const float STRIP_E[3] = {0.4f, 0.0f, 0.05f};
+static int g_strips = 1;                     /* 0 = 0.87's halation (test harness) */
+void filmlut_set_strips(int on) { g_strips = on; }
 static float g_rmid2 = 1.0f;                 /* test: mid SPREAD (second) blur radius scale */
 void filmlut_set_rmid2(float r) { g_rmid2 = r > 0 ? r : 1.0f; }
 static float g_rmid = 0.6f;                  /* mid blur radius scale (0.86: 1) */
@@ -898,7 +939,7 @@ static int halo_build(const char *path, halo_t *H, int strength, int use_preview
     JSAMPARRAY row;
     float *volatile m = NULL;
     float *volatile km = NULL;
-    float *tmp, *t, *w, *mid;
+    float *tmp, *t, *w, *mid, *sbm = NULL;
     int x, y;
     memset(H, 0, sizeof *H);
     if (!strength || !(f = fopen(path, "rb"))) return 0;
@@ -1022,6 +1063,7 @@ static int halo_build(const char *path, halo_t *H, int strength, int use_preview
             int *lab = g_cluster_by_count ? (int *)malloc(n * sizeof(int)) : NULL;
             float *blob = NULL;
             int nbl = 0;
+            float *strip = NULL;
             if (lab) {
                 int *stk = (int *)malloc(n * sizeof(int)), nb = 0;
                 size_t j;
@@ -1048,8 +1090,42 @@ static int halo_build(const char *path, halo_t *H, int strength, int use_preview
                     blob = (float *)calloc(nb > 0 ? nb : 1, sizeof(float));
                     nbl = nb;
                     if (blob) for (j = 0; j < n; j++) if (lab[j] >= 0) blob[lab[j]] += src[j];
+                    if (blob && g_strips && (strip = (float *)calloc((size_t)(nb > 0 ? nb : 1) * 6, sizeof(float))) != NULL) {
+                        /* elongation from the blob's second moments: sqrt(largest / smallest eigenvalue) */
+                        for (j = 0; j < n; j++) if (lab[j] >= 0) {
+                            float *M = strip + 6 * lab[j], xx = (float)(j % H->w), yy = (float)(j / H->w);
+                            M[0] += 1; M[1] += xx; M[2] += yy; M[3] += xx * xx; M[4] += yy * yy; M[5] += xx * yy;
+                        }
+                        for (j = 0; j < (size_t)nb; j++) {
+                            float *M = strip + 6 * j, c = M[0], mx = M[1] / c, my = M[2] / c;
+                            float a = M[3] / c - mx * mx + 1.0f / 12, b = M[4] / c - my * my + 1.0f / 12, d = M[5] / c - mx * my;
+                            float tr = a + b, det = a * b - d * d, disc = (float)sqrt(tr * tr / 4 - det > 0 ? tr * tr / 4 - det : 0);
+                            float l1 = tr / 2 + disc, l2 = tr / 2 - disc, el = l2 > 1e-6f ? (float)sqrt(l1 / l2) : 100.0f;
+                            M[0] = smooth01(STRIP_EL_LO, STRIP_EL_HI, el);
+                        }
+                    }
                 }
                 if (!blob) { free(lab); lab = NULL; }
+            }
+            float *prox = NULL;
+            if (g_strips && lab && blob && (prox = (float *)malloc(n * sizeof(float))) != NULL) {
+                /* 0.88: how much each cell belongs to a strip light: its own core's elongation; a cell outside any core
+                 * (a dimmer stretch of the tube) the strips' weight nearby, fading out with distance; a lamp of its own 0 */
+                float *bsw = (float *)malloc(n * sizeof(float)), *bc = (float *)malloc(n * sizeof(float));
+                if (bsw && bc) {
+                    for (i = 0; i < n; i++) {
+                        int big = lab[i] >= 0 && blob[lab[i]] > g_big_ref;
+                        bsw[i] = big ? (strip ? strip[6 * lab[i]] : 1.0f) : 0.0f; bc[i] = big ? 1.0f : 0.0f;
+                    }
+                    box_blur(bsw, tmp, H->w, H->h, r3); box_blur(bc, tmp, H->w, H->h, r3);
+                    for (i = 0; i < n; i++) {
+                        int big = lab[i] >= 0 && blob[lab[i]] > g_big_ref;
+                        prox[i] = big ? (strip ? strip[6 * lab[i]] : 1.0f)
+                                : lab[i] >= 0 ? 0.0f                 /* a lamp of its own: not part of a strip */
+                                : bc[i] > 1e-4f ? (bsw[i] / bc[i]) * smooth01(0.0f, STRIP_RAMP, bc[i]) : 0.0f;
+                    }
+                } else { free(prox); prox = NULL; }
+                free(bsw); free(bc);
             }
             memcpy(t, src, n * sizeof(float));
             memcpy(mid, src, n * sizeof(float));
@@ -1080,7 +1156,14 @@ static int halo_build(const char *path, halo_t *H, int strength, int use_preview
                         /* 0.84: one LARGE source (a strip light) glows closer to in proportion to its light than a small
                          * lamp: above g_big_ref cells of its own core, its weight grows as (own / ref)^(g_big_p - HAL_P).
                          * Small lamps (below ref) are untouched. 0.83's garage tube had lost most of its halo (review). */
-                        if (g_big_p > HAL_P && lab[i] >= 0 && blob[lab[i]] > g_big_ref)
+                        if (g_strips) {
+                            /* 0.88: a strip's extra weight to the tight and (faintly) the wide stage, by its elongation */
+                            if (lab[i] >= 0 && blob[lab[i]] > g_big_ref) {
+                                float sh = strip ? strip[6 * lab[i]] : 1.0f, e = (g_big_p - HAL_P) + sh * (STRIP_E[k] - (g_big_p - HAL_P));
+                                wn *= (float)pow(blob[lab[i]] / g_big_ref, e);
+                            }
+                        }
+                        else if (g_big_p > HAL_P && lab[i] >= 0 && blob[lab[i]] > g_big_ref)
                             wn *= (float)pow(blob[lab[i]] / g_big_ref, g_big_p - HAL_P);
                     } else {
                         wn = comp * (float)pow(qq, Pk - 1.0f);
@@ -1088,14 +1171,36 @@ static int halo_build(const char *path, halo_t *H, int strength, int use_preview
                     }
                     acc[k][i] = src[i] > 0 ? src[i] * wn : 0.0f;
                 }
+                if (k == 0 && g_strips && lab && (sbm = (float *)malloc(n * sizeof(float))) != NULL) {
+                    /* 0.88: the strips' band: their share of the tight light, spread the same way */
+                    for (i = 0; i < n; i++) sbm[i] = prox ? acc[0][i] * prox[i]
+                                                 : lab[i] >= 0 && blob[lab[i]] > g_big_ref ? acc[0][i] * (strip ? strip[6 * lab[i]] : 1.0f) : 0.0f;
+                    box_blur(sbm, tmp, H->w, H->h, r2k);
+                    for (i = 0; i < n; i++) sbm[i] = sbm[i] > 0 ? HAL_ROUND_K * Ck[0] * g_kscale[0] * A2k * rs * sbm[i] : 0.0f;
+                }
                 box_blur(acc[k], tmp, H->w, H->h, r2k);
                 for (i = 0; i < n; i++) acc[k][i] = acc[k][i] > 0 ? HAL_ROUND_K * Ck[k] * g_kscale[k] * A2k * rs * acc[k][i] : 0.0f;
             }
-            free(src); free(lab); free(blob);
+            free(src); free(lab); free(blob); free(strip); free(prox);
         } else {
             box_blur(t, tmp, H->w, H->h, r1);
             box_blur(mid, tmp, H->w, H->h, r2);
             box_blur(w, tmp, H->w, H->h, r3);
+        }
+        if (sbm && (H->kd = (float *)malloc(n * sizeof(float))) != NULL) {
+            /* 0.88: white-hot cores dilated by one cell: the core's own soft edge, where the band does not start */
+            int xx, yy, dx, dy;
+            for (yy = 0; yy < H->h; yy++)
+                for (xx = 0; xx < H->w; xx++) {
+                    float mx = 0;
+                    for (dy = -1; dy <= 1; dy++)
+                        for (dx = -1; dx <= 1; dx++) {
+                            int u = xx + dx, v = yy + dy;
+                            if (u < 0 || v < 0 || u >= H->w || v >= H->h) continue;
+                            if (km[(size_t)v * H->w + u] > mx) mx = km[(size_t)v * H->w + u];
+                        }
+                    H->kd[(size_t)yy * H->w + xx] = mx;
+                }
         }
         for (i = 0; i < n; i++) {
             /* (blurs can leave tiny negatives: pow of those is NaN) */
@@ -1105,9 +1210,19 @@ static int halo_build(const char *path, halo_t *H, int strength, int use_preview
             float G = (g1 + g2 + g3) * (day + (1.0f - day) * HAL_DAY * dmild), g = 1.0f - (float)exp(-G);
             if (g > g_knee) g = g_knee + (g_kmax - g_knee) * (1.0f - (float)exp(-(g - g_knee) / (g_kmax - g_knee)));
             t[i] = G > 0 ? (g1 + 0.5f * g2) / G : 0;     /* colour: amber where the tight light dominates */
+            if (sbm) {
+                /* 0.88: the strips' band share of the glow here; its colour red-orange (orange nearest the tube) */
+                float f = G > 0 ? STRIP_BAND * sbm[i] / G : 0.0f;
+                f *= strength >= 45 ? 1.0f : (float)pow(strength / 45.0f, STRIP_SPOW);
+                f = f > 1 ? 1 : f;
+                if (H->kd) f *= 1.0f - H->kd[i];        /* the rim starts outside the core's own soft edge */
+                t[i] = t[i] * (1 - f) + (STRIP_C + STRIP_GRAD * t[i]) * f;
+                sbm[i] = f;                             /* kept for halo_row */
+            }
             w[i] = g * (1.0f - m[i]);                   /* not on the source cells themselves */
         }
         free(mid);
+        H->sf = sbm;
         /* 0.29: white-hot cores (km) get lifted back to white in halo_row: the 800T LUT maps white to ~224 grey */
         r = H->w / 400; if (r < 1) r = 1;
         box_blur(km, tmp, H->w, H->h, r);
@@ -1318,7 +1433,7 @@ static void halo_row(const halo_t *H, unsigned char *px, unsigned int width, uns
     if (H->k) { k0 = H->k + (size_t)y0 * H->w; k1 = H->k + (size_t)y1 * H->w; }
     sx = (float)H->w / width;
     for (x = 0; x < width; x++, px += 3) {
-        float wx, g, a, tg = tint[1], tb = tint[2];
+        float wx, g, a, tg = tint[1], tb = tint[2], sfv;
         int x0, x1, k;
         if (tables) { x0 = H->cx[x]; wx = H->cwx[x]; }
         else {
@@ -1342,6 +1457,13 @@ static void halo_row(const halo_t *H, unsigned char *px, unsigned int width, uns
         a = H->s * 0.9f * g;
         if (a < 0.002f) continue;
         if (H->bloom) { bloom_px(px, a, H->bloom == 2); continue; }   /* faded per area in its map: see bloom_map */
+        sfv = 0.0f;
+        if (H->sf) {
+            /* 0.88: the strip band's share here (0 almost everywhere: skip the interpolation then) */
+            const float *s0 = H->sf + (size_t)y0 * H->w, *s1 = H->sf + (size_t)y1 * H->w;
+            if (s0[x0] > 0 || s0[x1] > 0 || s1[x0] > 0 || s1[x1] > 0)
+                sfv = (s0[x0] * (1 - wx) + s0[x1] * wx) * (1 - wy) + (s1[x0] * (1 - wx) + s1[x1] * wx) * wy;
+        }
         /* Glow colour: amber close to the light (where the soft source map c is high), shading to
          * red further out, like the warm roll-off around lamps on 800T. The source itself gets no
          * glow (the outward map is ~0 there), so lamp centres stay white-hot. (0.22 tried tinting
@@ -1352,6 +1474,8 @@ static void halo_row(const halo_t *H, unsigned char *px, unsigned int width, uns
              * night the old blue share (half the green) screened to pink. */
             tg = g_tint[0] + g_tint[1] * c;
             tb = g_tint[2] + g_tint[3] * c;
+            if (tg < 0) tg = 0;
+            if (tb < 0) tb = 0;
         }
         {
             /* 0.60: no glow inside blown areas: tubes and lamps stay white, only the halo round them is coloured.
@@ -1371,6 +1495,34 @@ static void halo_row(const halo_t *H, unsigned char *px, unsigned int width, uns
                 v = v < 0 ? 0 : v > 1 ? 1 : v;
                 if (v > u) u = v;
             }
+            if (sfv > 0) {
+                /* 0.88: inside a strip's band the glow fades only on what is clipped or coloured (see STRIP_*): the
+                 * near-white surround of a tube is where film draws the rim */
+                float ur = (L - STRIP_CORE_LO) / (STRIP_CORE_HI - STRIP_CORE_LO);
+                ur = ur < 0 ? 0 : ur > 1 ? 1 : ur;
+                if (k0) {
+                    float kc = (k0[x0] * (1 - wx) + k0[x1] * wx) * (1 - wy) + (k1[x0] * (1 - wx) + k1[x1] * wx) * wy;
+                    int mn = px[0] < px[1] ? px[0] : px[1];
+                    float wv;
+                    kc = kc > 1 ? 1 : kc;
+                    if (kc > ur) ur = kc;
+                    mn = mn < px[2] ? mn : px[2];
+                    wv = smooth01(STRIP_WH_LO, STRIP_WH_HI, mn / 255.0f);   /* white-hot at full resolution (thin tubes) */
+                    if (wv > ur) ur = wv;
+                }
+                if (g_core_any) {
+                    int mx = px[0] > px[1] ? px[0] : px[1], mn = px[0] < px[1] ? px[0] : px[1];
+                    float v;
+                    mx = mx > px[2] ? mx : px[2];
+                    mn = mn < px[2] ? mn : px[2];
+                    v = (mx - g_core_any_lo) / (g_core_any_hi - g_core_any_lo);
+                    v = v < 0 ? 0 : v > 1 ? 1 : v;
+                    v *= smooth01(STRIP_SAT_LO, STRIP_SAT_HI, mx > 0 ? (float)(mx - mn) / mx : 0.0f);
+                    if (v > ur) ur = v;
+                }
+                float sb = sfv * STRIP_FADE > 1 ? 1 : sfv * STRIP_FADE;
+                u = u + (ur - u) * sb;
+            }
             a *= 1.0f - u * u * (3 - 2 * u);
         }
         for (k = 0; k < 3; k++) {
@@ -1384,6 +1536,11 @@ static void halo_row(const halo_t *H, unsigned char *px, unsigned int width, uns
              * went pinkish-white. */
             float L = 0.2126f * px[0] + 0.7152f * px[1] + 0.0722f * px[2], tl = 0.2126f + 0.7152f * tg + 0.0722f * tb;
             float f = a * HAL_COL * (1.0f - HAL_COLB * L / 255.0f);
+            if (sfv > 0) {
+                /* 0.88: inside a strip's band, more: the rim turns red-orange, not salmon over a near-white surround */
+                f += a * STRIP_PULL * sfv;
+                if (f > 1) f = 1;
+            }
             for (k = 0; k < 3; k++) {
                 float tk = k == 0 ? tint[0] : k == 1 ? tg : tb, v = L * tk / tl, c = px[k] + f * (v - px[k]);
                 px[k] = (unsigned char)(c < 0 ? 0 : c > 255.0f ? 255 : (int)(c + 0.5f));
