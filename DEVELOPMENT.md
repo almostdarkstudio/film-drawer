@@ -1387,3 +1387,12 @@ Almost Dark, Tri-X and Aerochrome bloom, glow 25-100, Formats, 1.2x crop, strips
   - Not checked: that the camera's output is byte-identical to the PC's (the PC checks compare PC builds).
 - Left: the decode (11-15 s busy, one core) and the threads are now about level for a no-glow photo; encode and look
   are libjpeg and table lookups. Further gains mean changing pixels (grain layers at lower resolution, a faster DCT).
+
+## 0.91: the card check back to its proven length
+- 0.90's waitQuiet counted "unchanged for 2 s" by the clock. 0.80's version, the one that has run without an empty
+  conversion since, took four equal readings 0.5 s apart, and as listing the photo folder takes ~0.35 s on the camera
+  that was ~3.4 s of quiet. 0.90 shortened the proven window and its notes called the rule unchanged (it was published
+  on "push" before the planned new-day-folder session; the developer should have flagged that first).
+- Now: four equal readings after the first AND at least 3.5 s since the files last changed (QUIET_MS), so never less
+  than 0.80 in either. The look is still prepared and the halation map started during the wait, so most of 0.90's gain
+  stays: the card check costs about what it did in 0.89, the preparation after it is gone. Pixels unchanged.

@@ -198,9 +198,11 @@ public final class JobQueue {
      * The camera's own system and the app share the card; a day folder made while the camera was still writing a photo
      * (four times, 27 Nov - 1 Dec, always the first conversion into a new day folder, a few seconds after the shot)
      * left a folder whose files then came out empty, until the folder was deleted on a computer. Quiet = the photo's
-     * folder holds the same number of files and the photo and its RAW have the same sizes for 2 s in a row (checked
-     * every 0.5 s, at most 30 s). Returns a note for LOG.TXT if it had to wait, else null.
+     * folder holds the same number of files and the photo and its RAW have the same sizes for at least 3.5 s and four
+     * readings in a row (checked every 0.5 s, at most 30 s; 0.91). Returns a note for LOG.TXT if it had to wait, else null.
      */
+    private static final long QUIET_MS = 3500;   // 0.91: see waitQuiet
+
     private static String waitQuiet(File in) { return waitQuiet(in, null); }
 
     /** changed[0] (0.90): set if the folder or the files changed while this watched (what was prepared meanwhile is redone). */
@@ -211,15 +213,18 @@ public final class JobQueue {
         long start = System.currentTimeMillis();
         String last = null;
         int same = 0;
-        // 0.90: "the same for 2 s in a row" by the clock. It was four equal readings 0.5 s apart, but listing the photo
-        // folder takes ~0.35 s on the camera, so a quiet card cost 4.2 s for every photo (LOG.TXT, 2-3 Dec).
+        // 0.91: quiet = four equal readings after the first AND at least 3.5 s since the files last changed. 0.80's four
+        // readings 0.5 s apart took ~3.4 s on the camera (listing the folder takes ~0.35 s), and that is the window that
+        // has run without an empty conversion since. 0.90 counted 2 s by the clock instead (the comment's figure, not
+        // what the camera did): a shorter wait than the proven one, published as "unchanged". Back to at least the
+        // proven window, in both readings and time; the look is still prepared alongside, so the wait costs no more.
         long since = 0;
         boolean quiet = false;
         for (int i = 0; i < 60 && System.currentTimeMillis() - start < 30000; i++) {
             String[] names = dir == null ? null : dir.list();
             String now = (names == null ? -1 : names.length) + "/" + in.length() + "/" + raw.length();
             long t = System.currentTimeMillis();
-            if (now.equals(last)) { same++; if (t - since >= 2000) { quiet = true; break; } }
+            if (now.equals(last)) { same++; if (same >= 4 && t - since >= QUIET_MS) { quiet = true; break; } }
             else { if (last != null && changed != null) changed[0] = true; same = 0; last = now; since = t; }
             try { Thread.sleep(500); } catch (InterruptedException e) { break; }
         }
