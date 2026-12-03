@@ -78,6 +78,12 @@ int main(int argc, char **argv)
         if (o) { void filmlut_set_res_norm(int); filmlut_set_res_norm(atoi(o)); }
         o = getenv("FILMLUT_REFW");
         if (o) { void filmlut_set_ref_w(float); filmlut_set_ref_w((float)atof(o)); }
+        o = getenv("FILMLUT_RMID2");
+        if (o) { void filmlut_set_rmid2(float); filmlut_set_rmid2((float)atof(o)); }
+        o = getenv("FILMLUT_RMID");
+        if (o) { void filmlut_set_rmid(float); filmlut_set_rmid((float)atof(o)); }
+        o = getenv("FILMLUT_KSCALE");     /* "tight,mid,wide" */
+        if (o) { void filmlut_set_kscale(float, float, float); float a = 1, b = 1, c = 1; sscanf(o, "%f,%f,%f", &a, &b, &c); filmlut_set_kscale(a, b, c); }
         o = getenv("FILMLUT_BIG");        /* "p,ref" */
         if (o) { void filmlut_set_big(float, float); float pp = 0, rr = 0; sscanf(o, "%f,%f", &pp, &rr); filmlut_set_big(pp, rr); }
         o = getenv("FILMLUT_CLCOUNT");

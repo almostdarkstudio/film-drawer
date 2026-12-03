@@ -1276,3 +1276,19 @@ house frame (DSC02166) was the one that worked.
   cyan, the move towards violet weakens what separates Superia from Kodak"; skies now as 0.85, match 0.42 -> 0.46.
 - charac.py caches its measurements (samples/.charac-cache; looks by a hash of their table): a quick check while tuning
   re-measures only changed looks (--only id,id prints just those); --nocache for a clean run before a release.
+
+## 0.87: a steeper halo, closer to real 800T
+- A tester: "CineStill 800T may be too subtle now". Against 64 real 800T scans (halocol.py, red added round lamps; rings
+  next to the lamp / a little out / far): real 75.8 / 40.8 / 29.5, 0.86 65.0 / 48.8 / 31.5 on the reviewer's 21 frames:
+  the ring at the lamp too weak, the haze round it too strong. Tried: strength 55 (75.7 / 55.1 / 35.8: the cloud back),
+  the tight stage alone (no headroom next to a lamp: 67 at x1.6), mid up + wide down (outside review: "right direction",
+  but large sources got a visible rim, a "bubble": cutting the wide stage cut the glow's long tail; measured as the fade
+  per 100 px above a globe sign dipping to 0.40). Real halation keeps its tail (far ring ~3/4 of the near one).
+- Now (outside review picked "K" of four): the mid stage x1.6 at 0.6 of its radius, the wide tail kept at 0.9:
+  69.6 / 46.8 / 29.0 (total error 12.7, 0.86 20.8); the fade above the globe even (spread of per-100 px ratios 0.074,
+  0.86 0.100, the rim version 0.170). N2 (x2.2 / 0.5 / wide 1.0: 69.7 / 46.0 / 29.8) put back 0.86's haze above the
+  canopy and on a facade: the wide stage at 1.0 gives exactly 0.86's haze 400-600 px above the globe. Quiet single
+  lamps at the light: car park -6%, README garage tube -5%, wall lamp -10%, house windows -11%, fire -18% (its halo
+  moves off the faces onto the flames); none "barely there", the review's condition for raising wide to 1.0.
+- Test harness: FILMLUT_KSCALE=tight,mid,wide FILMLUT_RMID= FILMLUT_RMID2= (0.86 = KSCALE=1,1,1 RMID=1).
+  Sheets: Film Drawer test set/800t-halo-0.87 (round3-*, quiet-*).

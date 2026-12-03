@@ -852,6 +852,23 @@ static float g_pwide = 0.2f, g_qref = 150.0f;
  * Light is now counted per M-size cell: (g_ref_w / map width)^2. M frames (the tuning set, README examples): x1; L
  * frames ~20% less glow than 0.84, matching real 800T scans better. (Anchoring to L was tried and reverted.) */
 static float g_ref_w = 646.0f;
+/* 0.87: a steeper halo, closer to real 800T. A tester: "800T may be too subtle now"; against 64 real scans (red added
+ * round lamps, rings next to / a little out / far: real 75.8 / 40.8 / 29.5) 0.86 gave 65.0 / 48.8 / 31.5: the ring at
+ * the lamp too weak, the haze round it too strong. More strength raised both (55: 75.7 / 55.1 / 35.8, the cloud back).
+ * Stronger mid + weaker wide (outside review: "right direction") tightened it but drew a visible RIM on large sources
+ * (a globe sign in a "bubble"): cutting the wide stage cut the glow's long tail, and a disc spread by a kernel without
+ * a tail shows its edge (fade per 100 px above the globe dipped to 0.40). Real halation keeps the tail (far ring ~3/4
+ * of the near one). So: the mid stage concentrated (x1.6 at 0.6 of the radius), the wide tail kept, a touch weaker
+ * (0.9): 69.6 / 46.8 / 29.0, the fade even (spread of per-100 px ratios 0.074, 0.86 0.100). Picked over x2.2 / 0.5 /
+ * wide 1.0 by the outside review ("K is the one": N2 put the 0.86 haze back above the canopy and on a facade; measured:
+ * wide 1.0 = 0.86's haze at 400-600 px above the globe). Quiet single lamps lose 5-18% at the light (car park 6%,
+ * garage tube 5%, fire 18%), none "barely there". Shared by every glow look (800T, 50D, Almost Dark). */
+static float g_rmid2 = 1.0f;                 /* test: mid SPREAD (second) blur radius scale */
+void filmlut_set_rmid2(float r) { g_rmid2 = r > 0 ? r : 1.0f; }
+static float g_rmid = 0.6f;                  /* mid blur radius scale (0.86: 1) */
+void filmlut_set_rmid(float r) { g_rmid = r > 0 ? r : 1.0f; }
+static float g_kscale[3] = {1.0f, 1.6f, 0.9f};   /* tight / mid / wide glow scale (0.86: 1, 1, 1) */
+void filmlut_set_kscale(float a, float b, float c) { g_kscale[0] = a > 0 ? a : 1; g_kscale[1] = b > 0 ? b : 1; g_kscale[2] = c > 0 ? c : 1; }
 static int g_res_norm = 1;
 void filmlut_set_res_norm(int on) { g_res_norm = on; }
 void filmlut_set_ref_w(float w) { if (w > 0) g_ref_w = w; }
@@ -941,7 +958,7 @@ static int halo_build(const char *path, halo_t *H, int strength, int use_preview
     {
         size_t n = (size_t)H->w * H->h, i;
         float ev, day = 1.0f, A1, A2, A3, dmild;
-        int r1 = (int)(H->w / HAL_R1 + 0.5f), r2 = (int)(H->w / HAL_R2 + 0.5f), r3 = (int)(H->w / HAL_R3 + 0.5f), r;
+        int r1 = (int)(H->w / HAL_R1 + 0.5f), r2 = (int)(H->w / HAL_R2 * g_rmid + 0.5f), r3 = (int)(H->w / HAL_R3 + 0.5f), r;
         if (r1 < 1) r1 = 1;
         if (r2 < 2) r2 = 2;
         if (r3 < 3) r3 = 3;
@@ -1044,7 +1061,7 @@ static int halo_build(const char *path, halo_t *H, int strength, int use_preview
             float rs = g_res_norm ? (g_ref_w / H->w) * (g_ref_w / H->w) : 1.0f;
             if (blob) for (i = 0; i < (size_t)nbl; i++) blob[i] *= rs;
             for (k = 0; k < 3; k++) {
-                int r2k = (int)(rk[k] / 0.6325f + 0.5f);          /* 1 / sqrt(0.4) */
+                int r2k = (int)(rk[k] / 0.6325f * (k == 1 ? g_rmid2 : 1.0f) + 0.5f);          /* 1 / sqrt(0.4) */
                 float A2k = 6.2832f * 3.0f * ((2 * r2k + 1) * (2 * r2k + 1) - 1) / 12.0f;
                 box_blur(acc[k], tmp, H->w, H->h, rk[k]);         /* light gathered round each cell */
                 float Pk = k == 0 ? HAL_P : g_pwide;       /* 0.83: mid and wide parts grow less with gathered light */
@@ -1072,7 +1089,7 @@ static int halo_build(const char *path, halo_t *H, int strength, int use_preview
                     acc[k][i] = src[i] > 0 ? src[i] * wn : 0.0f;
                 }
                 box_blur(acc[k], tmp, H->w, H->h, r2k);
-                for (i = 0; i < n; i++) acc[k][i] = acc[k][i] > 0 ? HAL_ROUND_K * Ck[k] * A2k * rs * acc[k][i] : 0.0f;
+                for (i = 0; i < n; i++) acc[k][i] = acc[k][i] > 0 ? HAL_ROUND_K * Ck[k] * g_kscale[k] * A2k * rs * acc[k][i] : 0.0f;
             }
             free(src); free(lab); free(blob);
         } else {
