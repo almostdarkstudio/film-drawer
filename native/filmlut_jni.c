@@ -52,6 +52,14 @@ static void j_set_grain(JNIEnv *env, jclass cls, jint g) { (void)env; (void)cls;
 static void j_set_grain_top(JNIEnv *env, jclass cls, jint g) { (void)env; (void)cls; filmlut_set_grain_top(g); }
 static void j_set_grain_size(JNIEnv *env, jclass cls, jint g) { (void)env; (void)cls; filmlut_set_grain_size(g); }
 static void j_set_crop(JNIEnv *env, jclass cls, jint g) { (void)env; (void)cls; filmlut_set_crop(g); }
+static void j_set_format(JNIEnv *env, jclass cls, jint f) { (void)env; (void)cls; filmlut_set_format(f); }   /* 0.89 */
+static void j_set_description(JNIEnv *env, jclass cls, jstring jd)                                          /* 0.89 */
+{
+    const char *d = jd ? (*env)->GetStringUTFChars(env, jd, NULL) : NULL;
+    (void)cls;
+    filmlut_set_description(d ? d : "");
+    if (d) (*env)->ReleaseStringUTFChars(env, jd, d);
+}
 static void j_set_halation(JNIEnv *env, jclass cls, jint h) { (void)env; (void)cls; filmlut_set_halation(h); }
 
 static jintArray j_preview(JNIEnv *env, jclass cls, jstring jpath, jint max_w, jint max_h)
@@ -169,6 +177,8 @@ static const JNINativeMethod methods[] = {
     { "setGrainTop", "(I)V",                                                     (void *)j_set_grain_top },
     { "setGrainSize", "(I)V",                                                    (void *)j_set_grain_size },
     { "setCrop",  "(I)V",                                                        (void *)j_set_crop },
+    { "setFormat", "(I)V",                                                       (void *)j_set_format },
+    { "setDescription", "(Ljava/lang/String;)V",                                (void *)j_set_description },
     { "setHalation", "(I)V",                                                     (void *)j_set_halation },
     { "preview",  "(Ljava/lang/String;II)[I",                                    (void *)j_preview },
     { "previewAbort", "()V",                                                     (void *)j_preview_abort },

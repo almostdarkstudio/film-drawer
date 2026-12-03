@@ -32,11 +32,13 @@ public final class JobQueue {
         public int wbMode;               // White balance when queued: 0 camera, 1 Film (lab scan), 2 Film (full)
         public int bwFilter;             // 0.75: B&W filter when queued (BwFilter.NAMES), black and white looks
         public int crop;                 // 0.75: shot with Viewfinder: Frame lines: % (140), else 0
+        public int format;               // 0.89: MENU > Format when queued (MainActivity.FORMAT_NAMES)
         int restores;                    // times resumed after the app was closed (crash-loop guard)
 
         Job wb(int mode) { wbMode = mode; return this; }
         Job bw(int filter) { bwFilter = filter; return this; }
         Job crop(int pct) { crop = pct; return this; }
+        Job format(int f) { format = f; return this; }
 
         public Job(File in, File out, Looks.Look look, int grain) {
             this.in = in;
@@ -82,13 +84,13 @@ public final class JobQueue {
         queue.add(job);
     }
 
-    /** One line per unfinished job: input path, look id, grain, output path, restores, white balance mode, B&W filter, crop (tab-separated). */
+    /** One line per unfinished job: input path, look id, grain, output path, restores, white balance mode, B&W filter, crop, format (tab-separated). */
     private void save() {
         StringBuilder sb = new StringBuilder();
         for (Job j : outstanding) {
             sb.append(j.in.getAbsolutePath()).append('\t').append(j.look.id).append('\t')
               .append(j.grain).append('\t').append(j.out.getAbsolutePath()).append('\t')
-              .append(j.restores).append('\t').append(j.wbMode).append('\t').append(j.bwFilter).append('\t').append(j.crop).append('\n');
+              .append(j.restores).append('\t').append(j.wbMode).append('\t').append(j.bwFilter).append('\t').append(j.crop).append('\t').append(j.format).append('\n');
         }
         // apply(): written in the background, in order (never blocks a thread holding this lock).
         try { prefs.edit().putString(KEY, sb.toString()).apply(); } catch (Throwable ignored) {}
@@ -117,11 +119,20 @@ public final class JobQueue {
             j.restores = r + 1;
             try { j.wbMode = p.length > 5 ? Math.max(0, Math.min(2, Integer.parseInt(p[5].trim()))) : 0; } catch (NumberFormatException ignored) {}
             try { j.crop = p.length > 7 ? Math.max(0, Math.min(300, Integer.parseInt(p[7].trim()))) : 0; } catch (NumberFormatException ignored) {}
+            try { j.format = p.length > 8 ? Math.max(0, Math.min(MainActivity.FORMAT_NAMES.length - 1, Integer.parseInt(p[8].trim()))) : 0; } catch (NumberFormatException ignored) {}
             try { j.bwFilter = p.length > 6 ? Math.max(0, Math.min(BwFilter.NAMES.length - 1, Integer.parseInt(p[6].trim()))) : 0; } catch (NumberFormatException ignored) {}
             out.add(j);
         }
         prefs.edit().remove(KEY).commit();
         return out;
+    }
+
+    /** 0.89: what the converted photo's EXIF description says: the look, its B&W filter, its format ("Tri-X 400, Red (25), 6x6"). */
+    private static String description(Job job, boolean filtered) {
+        StringBuilder d = new StringBuilder(job.look.name);
+        if (filtered && job.bwFilter > 0 && job.bwFilter < BwFilter.NAMES.length) d.append(", ").append(BwFilter.NAMES[job.bwFilter]);
+        if (job.format > 0) d.append(", ").append(MainActivity.FORMAT_NAMES[job.format]);
+        return d.length() > 31 ? d.substring(0, 31) : d.toString();
     }
 
     /** Is a queued or running conversion going to write this file? */
@@ -240,6 +251,7 @@ public final class JobQueue {
                         Native.setGrainTop(job.look.grainTop);
                         Native.setGrainSize(job.look.grainSize);
                         Native.setCrop(job.crop);
+                        Native.setFormat(job.format);
                         byte[] lut = looks.lut(job.look);
                         if (job.wbMode > 0 && job.look.wb > 0) {
                             // White balance: Film (0.64): the film's cast put back from what auto chose (FilmBalance)
@@ -251,6 +263,7 @@ public final class JobQueue {
                             lut = BwFilter.apply(lut, job.bwFilter, job.look.id);
                             wbNote = (wbNote != null ? wbNote + ", " : "") + "filter " + BwFilter.NAMES[job.bwFilter];
                         }
+                        Native.setDescription(description(job, BwFilter.applies(job.bwFilter, job.look.id, lut)));   // 0.89: the look in the photo's EXIF description
                         err = Native.apply(job.in.getAbsolutePath(), job.out.getAbsolutePath(), lut, 95);
                     }
                 } catch (Throwable t) {

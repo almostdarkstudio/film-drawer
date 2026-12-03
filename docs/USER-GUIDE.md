@@ -62,7 +62,7 @@ Check the download first: `SHA256SUMS.txt` lists the APK's checksum.
 | OK | Show / hide help | Convert this photo (converted photos: show / hide help) |
 | Trash | **Controls**: the list below, with Move focus point first | All photos: before / after. Converted photos: delete (asks first; only the converted copy, never the original) |
 | PLAY | Your converted photos, newest first (Fn: all photos). Not in Film mode | Back to shooting (or half-press) |
-| MENU | Menu: look, grain, B&W filter, white balance, **Film mode**, **Controls**, **Favourites**, photos, about, **Exit application** | Same |
+| MENU | Menu: look, grain, B&W filter, white balance, format, **Film mode**, **Controls**, **Favourites**, photos, about, **Exit application** | Same |
 
 **Menu** (MENU): what changes how your photos look. Look, Grain, and:
 - **White balance**: **Film** (the default since 0.65), **Film (full)** or **Camera** (the photo as your camera balanced it).
@@ -82,6 +82,13 @@ Check the download first: `SHA256SUMS.txt` lists the APK's checksum.
   shot through a deep R72 filter (the full infrared effect); red, orange and yellow there let in more visible light, so
   progressively less of the effect: a softer sky, less glowing leaves. While a filter changes the look in use, the top
   bar shows a dot in its colour after the grain; colour looks show nothing.
+- **Format**: **35mm (3:2)** (the default: the whole frame), **4:3**, **6x4.5**, **6x6**, **6x7**, **6x9** or **XPan**
+  (65 x 24, panoramic). The converted photo is cut to the format's shape, centred. The viewfinder shades what will be
+  cut away, and the corner marks or the rangefinder lines sit on the format's frame. The 120 formats (6x4.5 to 6x9) also
+  look as from their larger negative: finer grain and a tighter halo round lights, so 6x9 differs from the whole 3:2
+  frame although it has the same shape. 4:3 and XPan are on 35 mm film and keep its grain. Each photo is cut to the
+  format set when you took it; your original JPEG is never cropped. Photos converted later from All photos use the
+  format set at that moment.
 
 **Controls** (Trash while shooting, or MENU > Controls): how the camera works.
 - **Move focus point**: the arrows move it, OK or half-press keeps it, Trash goes back to the earlier focus area.
@@ -98,6 +105,10 @@ Check the download first: `SHA256SUMS.txt` lists the APK's checksum.
   frame on a 35 mm lens; on an a7R II about 29 MP), with grain as from the same negative printed larger. Your original
   JPEG is never cropped, and photos converted later from All photos keep the whole frame.
 - **What buttons do**.
+
+Each converted photo's description (EXIF, shown as caption or title by most photo apps) says which look made it,
+with its B&W filter and format if any, for example "Tri-X 400, Red (25), 6x6". The a7R II leaves room for 31 characters
+there; on a camera that does not, it is left as it was.
 
 **Send to phone** (C1 in your photos): the camera starts its own Wi-Fi network and a small web page of your converted
 photos, so you can save them on a phone without Sony's app (which cannot see them: they are outside DCIM).

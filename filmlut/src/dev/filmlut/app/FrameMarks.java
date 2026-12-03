@@ -21,6 +21,11 @@ final class FrameMarks extends View {
 
     void setMode(int m) { if (m != mode) { mode = m; invalidate(); } }
 
+    /** 0.89: MENU > Format: long / short side of the format the photo is cut to (0 = the whole frame). */
+    private float format;
+    private static final int SHADE = 0x8C000000;                      // what the format cuts away: dimmed, still visible
+    void setFormat(float r) { if (r != format) { format = r; invalidate(); } }
+
     FrameMarks(Context c, Focus.BoxView box) {
         super(c);
         this.box = box;
@@ -35,9 +40,23 @@ final class FrameMarks extends View {
         // top bar, "a full-width strip" of black at the bottom). Centred, everything sat 27 px low.
         float w = getWidth(), h = w / box.aspect, x0 = 0, y0 = 0;
         if (h > getHeight()) { h = getHeight(); w = h * box.aspect; x0 = (getWidth() - w) / 2; }
-        if (mode == 2) { frameLines(c, x0, y0, w, h); return; }
+        // 0.89: a Format: its frame, centred, long side along the picture's; what it cuts away is shaded
+        float fx = x0, fy = y0, fw = w, fh = h;
+        if (format > 0) {
+            if (w / h > format) fw = h * format; else fh = w / format;
+            fx = x0 + (w - fw) / 2; fy = y0 + (h - fh) / 2;
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(SHADE);
+            if (fx > x0) { c.drawRect(x0, y0, fx, y0 + h, paint); c.drawRect(fx + fw, y0, x0 + w, y0 + h, paint); }
+            if (fy > y0) { c.drawRect(fx, y0, fx + fw, fy, paint); c.drawRect(fx, fy + fh, fx + fw, y0 + h, paint); }
+            paint.setStyle(Paint.Style.STROKE);
+        }
+        if (mode == 2) { frameLines(c, x0, y0, w, h, fx, fy, fw, fh); return; }
+        if (mode == 0) return;                      // Clean: the shade only
         float in = w * 0.07f, arm = w * 0.03f;     // 7% in from each edge, arms 3% of the width
-        float l = x0 + in, r = x0 + w - in, t = y0 + in, b = y0 + h - in;
+        if (format > 0) { in = Math.min(fw * 0.07f, fh * 0.105f); arm = Math.min(fw, fh * 1.5f) * 0.03f; }   // a wide format: by its height
+        float l = fx + in, r = fx + fw - in, t = fy + in, b = fy + fh - in;
+        w = fw; h = fh; x0 = fx; y0 = fy;
         for (int pass = 0; pass < 2; pass++) {
             paint.setColor(pass == 0 ? DARK : WHITE);
             paint.setStrokeWidth(pass == 0 ? 4 : 2);
@@ -68,7 +87,7 @@ final class FrameMarks extends View {
      * could not show a real double image, and the focus box already shows focus. The red readout is the exposure line
      * (MainActivity). Drawn once, like the marks.
      */
-    private void frameLines(Canvas c, float x0, float y0, float w, float h) {
+    private void frameLines(Canvas c, float x0, float y0, float w, float h, float fx, float fy, float fw0, float fh0) {
         // the finder window: black rounded corners over the live view's own
         float rad = w * 0.035f;
         android.graphics.Path win = new android.graphics.Path();
@@ -78,8 +97,8 @@ final class FrameMarks extends View {
         paint.setStyle(Paint.Style.FILL);
         paint.setColor(0xFF000000);
         c.drawPath(win, paint);
-        float k = 100f / MainActivity.CROP_PCT, fw = w * k, fh = h * k;
-        float l = x0 + (w - fw) / 2, t = y0 + (h - fh) / 2, r = l + fw, b = t + fh, tk = w * 0.014f, tl = w * 0.008f;
+        float k = 100f / MainActivity.CROP_PCT, fw = fw0 * k, fh = fh0 * k;   // 0.89: of the format's frame
+        float l = fx + (fw0 - fw) / 2, t = fy + (fh0 - fh) / 2, r = l + fw, b = t + fh, tk = w * 0.014f, tl = w * 0.008f;
         paint.setStyle(Paint.Style.STROKE);
         for (int pass = 0; pass < 2; pass++) {
             paint.setColor(pass == 0 ? 0x80000000 : LINES);

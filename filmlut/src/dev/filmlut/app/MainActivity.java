@@ -108,6 +108,12 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
     private int wbMode;
     private int viewfinder;                        // 0.75: Controls > Viewfinder: 0 Clean, 1 Corner marks (default), 2 Rangefinder (crop)
     private static final String[] VF_NAMES = {"Clean", "Corner marks", "Rangefinder 1.2x"};
+    /** 0.89: MENU > Format: the film format the converted photo is cut to (Native.setFormat); 120 formats also get the
+     * larger negative's finer grain and tighter halo. The viewfinder marks show the format. */
+    static final String[] FORMAT_NAMES = {"35mm (3:2)", "4:3", "6x4.5", "6x6", "6x7", "6x9", "XPan"};
+    /** Long side / short side of each format's frame (filmlut.c FORMATS). */
+    static final float[] FORMAT_RATIO = {1.5f, 4f / 3f, 56f / 41.5f, 1f, 69.5f / 56f, 84f / 56f, 65f / 24f};
+    private int formatIndex;                       // 0.89: MENU > Format
     /** Viewfinder: Frame lines: what is inside them is the converted photo (the centre 1/1.2: about a 40 mm frame on a 35 mm lens; 1.4 was "quite a big crop", the user). */
     static final int CROP_PCT = 120;
     private static final int LED_RED = 0xFFFF3424;
@@ -205,6 +211,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
         // Corner marks by default (the user: "if we default to off, most people will never see it"): they change nothing in
         // the photo; Rangefinder (a crop) stays a choice
         viewfinder = Math.max(0, Math.min(VF_NAMES.length - 1, prefs.getInt("viewfinder", 1)));
+        formatIndex = Math.max(0, Math.min(FORMAT_NAMES.length - 1, prefs.getInt("format", 0)));
         if (Native.LOAD_ERROR != null) {
             centre.setText("Native library failed to load:\n" + Native.LOAD_ERROR);
             return;
@@ -272,7 +279,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
         Diag.dumpTrace("left the app (pause)");
         closeCamera();
         if (prefs != null) prefs.edit().putString("lookId", looks == null ? null : look().id).putBoolean("lookFav", looks != null && look().isFavourite()).remove("look").putInt("base", baseIndex).putInt("grain", grainIndex).remove("review").putInt("review2", reviewIndex)
-                .putInt("dials", dialIndex).putInt("wheel", wheelIndex).remove("wbMode").putInt("wbMode2", wbMode).putInt("bwFilter", bwFilter).putInt("viewfinder", viewfinder).commit();
+                .putInt("dials", dialIndex).putInt("wheel", wheelIndex).remove("wbMode").putInt("wbMode2", wbMode).putInt("bwFilter", bwFilter).putInt("viewfinder", viewfinder).putInt("format", formatIndex).commit();
         if (prefs != null && !sizeAuto) prefs.edit().putInt("size", sizeIndex).commit();
     }
 
@@ -608,8 +615,9 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
     private void updateTexts() {
         if (looks == null) return;
         if (frameMarks != null) {
-            int v = viewfinder > 0 && !browsing && !reviewing ? View.VISIBLE : View.GONE;
+            int v = (viewfinder > 0 || formatIndex > 0) && !browsing && !reviewing ? View.VISIBLE : View.GONE;
             frameMarks.setMode(viewfinder);
+            frameMarks.setFormat(formatIndex == 0 ? 0f : FORMAT_RATIO[formatIndex]);
             if (frameMarks.getVisibility() != v) frameMarks.setVisibility(v);
         }
         if (browsing && showConverted) {
@@ -1746,7 +1754,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
                 boolean film = roll != null && roll.on();
                 File out = film ? Photos.rollOutput(f, shot.look.tag, roll.nextFolder()) : Photos.outputFor(f, shot.look.tag);
                 if (film) Photos.hideNow(out);                     // hidden before it can be listed
-                jobs.add(new JobQueue.Job(f, out, shot.look, shot.grain).wb(wbMode).bw(bwFilter).crop(viewfinder == 2 ? CROP_PCT : 0));
+                jobs.add(new JobQueue.Job(f, out, shot.look, shot.grain).wb(wbMode).bw(bwFilter).crop(viewfinder == 2 ? CROP_PCT : 0).format(formatIndex));
                 lastShot = f;
                 if (film) {
                     // Film mode: a frame on the roll, no review. The last one sends the roll to the lab.
@@ -2233,7 +2241,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
             return;
         }
         exitArmedUntil = 0;
-        jobs.add(new JobQueue.Job(p, out, look(), grainFor(look())).wb(wbMode).bw(bwFilter));
+        jobs.add(new JobQueue.Job(p, out, look(), grainFor(look())).wb(wbMode).bw(bwFilter).format(formatIndex));
         setNote("Queued " + p.getName() + SEP + look().name);
     }
 
@@ -2241,11 +2249,11 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
 
     private static final int M_LOOK = 0, M_GRAIN = 1, M_BASE = 2, M_SIZE = 3, M_FOCUS = 4, M_AREA = 5, M_POINT = 6, M_ISO = 7,
             M_DIALS = 8, M_WHEEL = 9, M_REVIEW = 10, M_CONVERTED = 11, M_HELP = 12, M_ABOUT = 13, M_EXIT = 14, M_CONTROLS = 15,
-            M_FAV = 16, M_FILM = 17, M_ROLL = 18, M_REWIND = 19, M_FILMON = 20, M_FILMLOOK = 21, M_WB = 22, M_BWF = 23, M_VF = 24;
+            M_FAV = 16, M_FILM = 17, M_ROLL = 18, M_REWIND = 19, M_FILMON = 20, M_FILMLOOK = 21, M_WB = 22, M_BWF = 23, M_VF = 24, M_FORMAT = 25;
     /** The menu, and the Controls and Film mode menus inside it. */
     // 0.75: the menu holds what changes how photos look (look, grain, B&W filter, white balance), Controls how the camera
     // works (focus, ISO, JPEG size, base style, dials): Controls had grown to 10 rows mixing both (the user agreed).
-    private static final int[] MENU_MAIN = {M_LOOK, M_GRAIN, M_BWF, M_WB, M_FILM, M_CONTROLS, M_FAV, M_CONVERTED, M_ABOUT, M_EXIT};
+    private static final int[] MENU_MAIN = {M_LOOK, M_GRAIN, M_BWF, M_WB, M_FORMAT, M_FILM, M_CONTROLS, M_FAV, M_CONVERTED, M_ABOUT, M_EXIT};
     private int[] mainRows() {
         if (roll == null || !roll.on()) return MENU_MAIN;
         int[] r = new int[MENU_MAIN.length - 1];                  // Film mode: no All photos until it is off
@@ -2340,6 +2348,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
             case M_WB: return "White balance";
             case M_BWF: return "B&W filter";
             case M_VF: return "Viewfinder";
+            case M_FORMAT: return "Format";
             case M_CONVERTED: return !browsing || showConverted ? "All photos" : "Converted photos";
             case M_CONTROLS: return "Controls";
             case M_FAV: return "Favourites";
@@ -2370,6 +2379,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
             case M_WB: return wbValue(look());
             case M_BWF: return bwValue(look());
             case M_VF: return VF_NAMES[viewfinder];
+            case M_FORMAT: return FORMAT_NAMES[formatIndex];
             default: return null;
         }
     }
@@ -2808,6 +2818,10 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
             case M_VF:
                 viewfinder = ((viewfinder + dir) % VF_NAMES.length + VF_NAMES.length) % VF_NAMES.length;
                 updateTexts();
+                break;
+            case M_FORMAT:
+                formatIndex = ((formatIndex + dir) % FORMAT_NAMES.length + FORMAT_NAMES.length) % FORMAT_NAMES.length;
+                updateTexts();                                // the viewfinder marks show the format
                 break;
             case M_BWF:
                 bwFilter = ((bwFilter + dir) % BwFilter.NAMES.length + BwFilter.NAMES.length) % BwFilter.NAMES.length;

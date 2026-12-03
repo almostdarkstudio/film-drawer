@@ -400,6 +400,33 @@ static int g_gsize = 100;
  * a 35 mm lens). 100 = the whole frame. Its grain is the negative's, enlarged with it: cells across the crop / crop. */
 static int g_crop = 100;
 void filmlut_set_crop(int pct) { g_crop = pct <= 100 ? 100 : pct > 300 ? 300 : pct; }
+/* 0.89: Format: the converted photo is cut to a film format's shape (centred, inside the frame lines' crop if any), and
+ * for 120 film looks as from its larger negative: grain and halation are physical sizes on the film, so on a negative
+ * neg times taller they are 1/neg of the frame (finer grain, a tighter halo). 4:3 and XPan are on 35 mm film (neg 1).
+ * ratio: long side / short side of the frame (6x4.5 56 x 41.5 mm, 6x7 56 x 69.5, 6x9 56 x 84, XPan 65 x 24). */
+typedef struct { float ratio, neg; } film_format;
+static const film_format FORMATS[] = {
+    {1.5f, 1.0f},                        /* 0 35 mm, 3:2: the whole frame */
+    {4.0f / 3.0f, 1.0f},                 /* 1 4:3 */
+    {56.0f / 41.5f, 41.5f / 24.0f},      /* 2 6x4.5 */
+    {1.0f, 56.0f / 24.0f},               /* 3 6x6 */
+    {69.5f / 56.0f, 56.0f / 24.0f},      /* 4 6x7 */
+    {84.0f / 56.0f, 56.0f / 24.0f},      /* 5 6x9 */
+    {65.0f / 24.0f, 1.0f},               /* 6 XPan */
+};
+static int g_format = 0;
+static float g_fscale = 1.0f;            /* grain cells x this: the format's cut (crop_start) and its negative */
+void filmlut_set_format(int f) { g_format = f < 0 || f >= (int)(sizeof FORMATS / sizeof FORMATS[0]) ? 0 : f; g_fscale = 1.0f; }
+static float fmt_neg(void) { return FORMATS[g_format].neg; }
+/* 0.89: the film look written into the photo's description (EXIF ImageDescription), in place: the a7R II leaves
+ * 31 spaces there for it, so nothing in the file moves. Empty: left as the camera wrote it. */
+static char g_desc[64];
+void filmlut_set_description(const char *d)
+{
+    size_t i = 0;
+    if (d) for (; d[i] && i < sizeof g_desc - 1; i++) g_desc[i] = (d[i] >= 32 && d[i] < 127) ? d[i] : ' ';
+    g_desc[i] = 0;
+}
 void filmlut_set_grain_size(int pct) { g_gsize = pct <= 0 ? 100 : pct < 50 ? 50 : pct > 200 ? 200 : pct; }
 
 /* 0.72, black and white: Delta 3200's bright skies "should still show texture" (outside review of camera frames). */
@@ -552,6 +579,7 @@ static void grain_row_mono(const lut3d *lut, unsigned char *px, unsigned int wid
     const int *tr = lut->gtab[0];
     unsigned int x, size = width > height ? width : height;
     unsigned int cells = GR_CELLS_MONO * 10000 / (g_gsize * g_crop);   /* = * 100 / g_gsize uncropped */
+    if (g_fscale != 1.0f) cells = (unsigned int)(cells * g_fscale + 0.5f);   /* 0.89: Format */
     unsigned int step = size > cells * 3 / 2 ? (cells << 16) / size : 43690;
     unsigned int step1 = step * GR_OCT_MONO / 10, zstep = step * 2 / 5;
     bs_oct o0, o1, oz;
@@ -598,6 +626,7 @@ static void grain_row_colour(const lut3d *lut, unsigned char *px, unsigned int w
     const int *tr = lut->gtab[0], *tg = lut->gtab[1], *tb = lut->gtab[2];
     unsigned int x, size = width > height ? width : height;
     unsigned int cells = GR_CELLS_CBS * 10000 / (g_gsize * g_crop);
+    if (g_fscale != 1.0f) cells = (unsigned int)(cells * g_fscale + 0.5f);   /* 0.89: Format */
     /* larger colour grains are smoother: their colour scaled by size^1.5 keeps it in proportion to the brightness grain */
     int chroma = (int)(GR_CHROMA_CBS * (g_gsize / 100.0) * sqrt(g_gsize / 100.0) + 0.5);
     unsigned int step = size > cells * 3 / 2 ? (cells << 16) / size : 43690;
@@ -999,7 +1028,8 @@ static int halo_build(const char *path, halo_t *H, int strength, int use_preview
     {
         size_t n = (size_t)H->w * H->h, i;
         float ev, day = 1.0f, A1, A2, A3, dmild;
-        int r1 = (int)(H->w / HAL_R1 + 0.5f), r2 = (int)(H->w / HAL_R2 * g_rmid + 0.5f), r3 = (int)(H->w / HAL_R3 + 0.5f), r;
+        float hn = fmt_neg();                  /* 0.89: Format: a larger negative, a tighter halo */
+        int r1 = (int)(H->w / HAL_R1 / hn + 0.5f), r2 = (int)(H->w / HAL_R2 * g_rmid / hn + 0.5f), r3 = (int)(H->w / HAL_R3 / hn + 0.5f), r;
         if (r1 < 1) r1 = 1;
         if (r2 < 2) r2 = 2;
         if (r3 < 3) r3 = 3;
@@ -1268,7 +1298,7 @@ static float *bloom_map(float *v, const float *wgt, int w, int h)
     size_t n = (size_t)w * h, i;
     float *m = (float *)malloc(n * sizeof(float)), *wide = (float *)malloc(n * sizeof(float));
     float *tmp = (float *)malloc((size_t)(w > h ? w : h) * sizeof(float));
-    int rt = (int)(w / BLOOM_TIGHT + 0.5f), rw = (int)(w / BLOOM_WIDE + 0.5f);
+    int rt = (int)(w / BLOOM_TIGHT / fmt_neg() + 0.5f), rw = (int)(w / BLOOM_WIDE / fmt_neg() + 0.5f);   /* 0.89: Format */
     if (!m || !wide || !tmp) { free(m); free(wide); free(tmp); return NULL; }
     if (rt < 1) rt = 1;
     if (rw < 2) rw = 2;
@@ -1633,6 +1663,7 @@ typedef struct {
     slot_t slot[NSLOT];
     int rows_per_slot;
     JDIMENSION width, height;
+    JDIMENSION xs, ow;                  /* 0.89: Format: columns to skip, width written (win_t) */
     int next_map;      /* next sequence number a LUT worker will take */
     int total;         /* number of strips, known once decoding finishes (-1 before) */
     int failed;
@@ -1696,6 +1727,14 @@ static void *lut_worker(void *arg)
     }
 }
 
+/* 0.89: a Format's exact width: the rows cut to [xs, xs + ow) in place, just before they are written. */
+static void rows_cut(JSAMPARRAY rows, int n, JDIMENSION width, JDIMENSION xs, JDIMENSION ow)
+{
+    int i;
+    if (!xs && ow >= width) return;
+    for (i = 0; i < n; i++) memmove(rows[i], rows[i] + (size_t)xs * 3, (size_t)ow * 3);
+}
+
 static void *encoder(void *arg)
 {
     pipe_t *p = (pipe_t *)arg;
@@ -1718,6 +1757,7 @@ static void *encoder(void *arg)
         pthread_mutex_unlock(&p->mu);
         t1 = tnow();
 
+        rows_cut(s->rows, s->nrows, p->width, p->xs, p->ow);
         jpeg_write_scanlines(p->c, s->rows, s->nrows);
         g_progress = (int)((long long)p->c->next_scanline * 1000 / p->height);
 
@@ -1758,20 +1798,39 @@ static void extras_free(void)
 
 /* 0.75: the crop window of a conversion (g_crop), on the decoder: after jpeg_start_decompress, the centre of the frame,
  * left edge on an iMCU boundary (libjpeg-turbo widens it to one); rows above it skipped. Read rows y0 .. y0 + h. */
-typedef struct { int on; JDIMENSION y0, h; float fx, fy, fw, fh; } win_t;
+typedef struct { int on; JDIMENSION y0, h; float fx, fy, fw, fh; JDIMENSION xs, ow; float efx, efw; } win_t;
+/* 0.89: xs, ow: a Format's exact cut inside the decoded (iMCU-widened) rows: skip xs columns, keep ow. efx, efw: the
+ * same as fractions of the frame (the preview's cut). Without a Format: 0, the decoded width (as 0.75-0.88). */
 
 static void crop_start(j_decompress_ptr d, win_t *w)
 {
     JDIMENSION W = d->output_width, Hh = d->output_height, cw, ch, xo, yo;
     memset(w, 0, sizeof *w);
-    w->h = Hh;
-    if (g_crop <= 100) return;
+    w->h = Hh; w->ow = W; w->efw = 1.0f;
+    g_fscale = 1.0f;
+    if (g_crop <= 100 && !g_format) return;
     cw = (JDIMENSION)((unsigned long)W * 100 / g_crop);
     ch = (JDIMENSION)((unsigned long)Hh * 100 / g_crop) & ~7u;
+    if (g_format) {
+        /* 0.89: the format's shape, centred, long side along the frame's long side (a photo stored on its side is
+         * turned by its EXIF orientation as the camera's own are) */
+        JDIMENSION c0 = (JDIMENSION)((unsigned long)W * 100 / g_crop), h0 = (JDIMENSION)((unsigned long)Hh * 100 / g_crop);
+        float a = FORMATS[g_format].ratio, long0 = (float)(c0 > h0 ? c0 : h0);
+        cw = c0; ch = h0;
+        if (c0 >= h0) { if (c0 > h0 * a) cw = (JDIMENSION)(h0 * a + 0.5f); else ch = (JDIMENSION)(c0 / a + 0.5f); }
+        else          { if (h0 > c0 * a) ch = (JDIMENSION)(c0 * a + 0.5f); else cw = (JDIMENSION)(h0 / a + 0.5f); }
+        ch &= ~7u;
+        g_fscale = (float)(cw > ch ? cw : ch) / long0 * FORMATS[g_format].neg;
+    }
     if (cw < 64 || ch < 64) return;
     xo = (W - cw) / 2;
     yo = (Hh - ch) / 2;
-    jpeg_crop_scanline(d, &xo, &cw);                  /* xo down to an iMCU edge, cw = d->output_width now */
+    {
+        JDIMENSION xr = xo, cr = cw;
+        jpeg_crop_scanline(d, &xo, &cw);              /* xo down to an iMCU edge, cw = d->output_width now */
+        if (g_format) { w->xs = xr - xo; w->ow = cr; w->efx = (float)xr / W; w->efw = (float)cr / W; }
+        else { w->xs = 0; w->ow = d->output_width; w->efx = (float)xo / W; w->efw = (float)d->output_width / W; }
+    }
     if (yo) jpeg_skip_scanlines(d, yo);
     w->on = 1; w->y0 = yo; w->h = ch;
     w->fx = (float)xo / W; w->fw = (float)d->output_width / W;
@@ -1793,7 +1852,7 @@ static void crop_probe(const char *path, win_t *w)
     err_mgr e;
     FILE *f;
     memset(w, 0, sizeof *w);
-    if (g_crop <= 100 || !(f = fopen(path, "rb"))) return;
+    if ((g_crop <= 100 && !g_format) || !(f = fopen(path, "rb"))) return;
     err_init(&e);
     d.err = &e.pub;
     if (setjmp(e.jump)) { jpeg_destroy_decompress(&d); fclose(f); memset(w, 0, sizeof *w); return; }
@@ -1861,8 +1920,8 @@ static void extras_build(const char *in_path, const lut3d *lut)
     }
     free(px);
     if (g_xwin.on) {                                  /* 0.75: cut to the conversion's crop */
-        int cx0 = (int)(g_xwin.fx * w + 0.5f), cy0 = (int)(g_xwin.fy * h + 0.5f);
-        int cw2 = (int)(g_xwin.fw * w + 0.5f), ch2 = (int)(g_xwin.fh * h + 0.5f);
+        int cx0 = (int)(g_xwin.efx * w + 0.5f), cy0 = (int)(g_xwin.fy * h + 0.5f);
+        int cw2 = (int)(g_xwin.efw * w + 0.5f), ch2 = (int)(g_xwin.fh * h + 0.5f);
         if (cx0 + cw2 > w) cw2 = w - cx0;
         if (cy0 + ch2 > h) ch2 = h - cy0;
         if (cw2 > 8 && ch2 > 8) {
@@ -1949,6 +2008,26 @@ static void exif_set_thumb(unsigned char *a, size_t n)
     memcpy(t + o, g_thumb, g_thumb_len);
     memset(t + o + g_thumb_len, 0, l - g_thumb_len);
     for (l = 0; l < 4; l++) len[8 + l] = (unsigned char)(g_thumb_len >> (le ? 8 * l : 24 - 8 * l));
+}
+
+/* 0.89: the look's name into IFD0's ImageDescription, in place (only if the camera left room for it there). */
+static void exif_set_desc(unsigned char *a, size_t n)
+{
+    unsigned char *t, *e, *dst;
+    unsigned long cnt, o;
+    size_t k, len = strlen(g_desc);
+    int le;
+    if (!len || n < 14 || memcmp(a, "Exif\0\0", 6)) return;
+    t = a + 6; n -= 6;
+    if (!((t[0] == 'I' && t[1] == 'I') || (t[0] == 'M' && t[1] == 'M'))) return;
+    le = t[0] == 'I';
+    if (!(e = exif_entry(t, n, ex32(t + 4, le), 0x010E, le)) || ex16(e + 2, le) != 2) return;   /* ASCII */
+    cnt = ex32(e + 4, le);
+    if (cnt < 2) return;
+    if (cnt <= 4) dst = e + 8;
+    else { o = ex32(e + 8, le); if (o > n || cnt > n - o) return; dst = t + o; }
+    if (len > cnt - 1) len = cnt - 1;
+    for (k = 0; k < cnt; k++) dst[k] = k < len ? (unsigned char)g_desc[k] : 0;
 }
 
 static void put32(unsigned char *p, unsigned long v) { int i; for (i = 0; i < 4; i++) p[i] = (unsigned char)(v >> (8 * i)); }
@@ -2097,7 +2176,7 @@ static int apply_serial(const char *in_path, const char *out_path,
 
     jpeg_create_compress(&c); c_ok = 1;
     jpeg_stdio_dest(&c, fout);
-    c.image_width = d.output_width;
+    c.image_width = win.ow;
     c.image_height = win.h;
     c.input_components = 3;
     c.in_color_space = JCS_RGB;
@@ -2110,12 +2189,15 @@ static int apply_serial(const char *in_path, const char *out_path,
     c.write_JFIF_header = FALSE;                                          /* EXIF instead, as the camera does */
     jpeg_start_compress(&c, TRUE);
     prepare_markers(d.marker_list);
-    for (m = d.marker_list; m; m = m->next)
+    for (m = d.marker_list; m; m = m->next) {
+        if (m->marker == JPEG_APP0 + 1) exif_set_desc(m->data, m->data_length);   /* 0.89 */
         jpeg_write_marker(&c, m->marker, m->data, m->data_length);
+    }
     mpf_marker(&c);
 
     p.width = d.output_width;
     p.height = win.h;
+    p.xs = win.xs; p.ow = win.ow;
     glow_build(in_path, &p.halo, g_halation, 0, &lut);
     halo_window(&p.halo, &win);
     halo_prepare(&p.halo, d.output_width);
@@ -2304,6 +2386,7 @@ struct par_s {
     slot_t slot[PSLOTS];
     int units;                          /* MCU rows in the image */
     JDIMENSION width, height;
+    JDIMENSION xs, ow;                  /* 0.89: Format: columns to skip, width written (win_t) */
     int quality;
     int failed;
     char msg[256];
@@ -2341,7 +2424,7 @@ static void *par_encoder(void *arg)
     e->dest.pub.term_destination = md_term;
     e->dest.pub.next_output_byte = NULL;
     e->dest.pub.free_in_buffer = 0;
-    c->image_width = p->width;
+    c->image_width = p->ow;
     c->image_height = e->height;
     c->input_components = 3;
     c->in_color_space = JCS_RGB;
@@ -2356,7 +2439,10 @@ static void *par_encoder(void *arg)
     jpeg_start_compress(c, TRUE);
     if (e->k == 0)
     {
-        for (m = p->markers; m; m = m->next) jpeg_write_marker(c, m->marker, m->data, m->data_length);
+        for (m = p->markers; m; m = m->next) {
+            if (m->marker == JPEG_APP0 + 1) exif_set_desc(m->data, m->data_length);   /* 0.89 */
+            jpeg_write_marker(c, m->marker, m->data, m->data_length);
+        }
         mpf_marker(c);
     }
 
@@ -2378,6 +2464,7 @@ static void *par_encoder(void *arg)
             halo_row(&p->halo, s->rows[i], p->width, p->height, y);
             grain_row(p->lut, s->rows[i], p->width, p->height, y);
         }
+        rows_cut(s->rows, s->nrows, p->width, p->xs, p->ow);
         jpeg_write_scanlines(c, s->rows, s->nrows);
         e->busy += tnow() - t1;
 
@@ -2481,6 +2568,7 @@ static int apply_parallel(const char *in_path, const char *tmp_path,
 
     p->width = d.output_width;
     p->height = win.h;
+    p->xs = win.xs; p->ow = win.ow;
     markers_to_srgb(d.marker_list);                    /* what the LUT gives is sRGB; the thumbnail goes in at the stitch */
     p->markers = d.marker_list;
     p->units = (int)((p->height + 7) / 8);

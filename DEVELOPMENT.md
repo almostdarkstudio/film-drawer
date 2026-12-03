@@ -1320,3 +1320,21 @@ house frame (DSC02166) was the one that worked.
 - Known limit: a tube with a lit side face (a reviewer's pineapples frame) gets the rim only on its open side; past the
   face it arrives as amber.
 - Sheets: Film Drawer test set/strip-lights (round1-3 and V).
+
+## 0.89: film formats; the look in the photo's description
+- MENU > Format (the user): 35mm (3:2), 4:3, 6x4.5, 6x6, 6x7, 6x9, XPan. The conversion is cut to the format's shape,
+  centred (inside the 1.2x frame lines' crop if on), long side along the frame's long side. The decoder can only start
+  a crop on an iMCU edge (16 px), so the rows are trimmed to the exact width just before they are written (rows_cut):
+  6x6 is 5304 x 5304, not 5316; heights stay multiples of 8 (6x9 1.502, XPan within 0.3%). The preview and thumbnail are
+  cut the same way. Without a Format the output is byte-identical to 0.88 (checked against a test build of the 0.88
+  source, crop 100 and 120, grain on and off).
+- 120 formats as from the larger negative (the user chose this over a plain crop): grain cells x (cut long side /
+  frame long side) x neg, halation and bloom radii / neg, neg = short side / 24 mm (6x4.5 1.73, 6x6-6x9 2.33). 4:3 and
+  XPan are 35 mm film (neg 1). Outside review: "the 6x7 forecourt ... looks like a scan from a Mamiya"; XPan's haze
+  matches 35 mm. Same-spot 100% sheets: Film Drawer test set/formats-0.89. Framing stays centred (the viewfinder shows
+  it; an automatic shift towards the brightest part would make it wrong); no vignette for now (the user).
+- Viewfinder: FrameMarks shades what the format cuts away (translucent; to be checked for live view smoothness on the
+  camera); corner marks and rangefinder lines on the format's frame. Clean with a format: the shade only.
+- EXIF ImageDescription (IFD0 0x010E) gets the look, B&W filter and format ("Portra 400, 6x7"), written in place: the
+  a7R II reserves 32 bytes of spaces there, so nothing in the file moves. Not written if the tag is missing.
+- Test harness: FILMLUT_FORMAT=0..6, FILMLUT_DESC="...".

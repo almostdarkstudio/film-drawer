@@ -70,6 +70,8 @@ void filmlut_set_grain_top(int amount);
 void filmlut_set_grain_size(int pct);
 /* 0.75: the next conversions keep the centre 1/(pct/100) of the frame (Viewfinder: Frame lines); 100 or less = all. */
 void filmlut_set_crop(int pct);
+void filmlut_set_format(int f);          /* 0.89: 0 35 mm, 1 4:3, 2 6x4.5, 3 6x6, 4 6x7, 5 6x9, 6 XPan */
+void filmlut_set_description(const char *d);   /* 0.89: EXIF ImageDescription (the look), "" = leave */
 
 /* Halation (CineStill-style red-orange glow around bright highlights), 0 (off) .. 100.
  * Black and white looks get a white glow from their own bright areas instead, and colour infrared looks

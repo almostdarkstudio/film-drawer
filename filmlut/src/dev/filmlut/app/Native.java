@@ -30,6 +30,10 @@ public final class Native {
 
     /** 0.75: the next conversions keep the centre 1/(pct/100) of the frame (Viewfinder: Frame lines, 140); 0 = all. */
     public static native void setCrop(int pct);
+    /** 0.89: Format: 0 35 mm (whole frame), 1 4:3, 2 6x4.5, 3 6x6, 4 6x7, 5 6x9, 6 XPan (MainActivity.FORMAT_NAMES). */
+    public static native void setFormat(int format);
+    /** 0.89: written into the converted photo's EXIF description (the look); "" leaves the camera's. Max 31 characters. */
+    public static native void setDescription(String d);
 
     /** Grain size for the next conversion, % of the standard (50..200; 0 = 100). */
     public static native void setGrainSize(int pct);
