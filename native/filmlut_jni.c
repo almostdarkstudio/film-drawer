@@ -61,6 +61,13 @@ static void j_set_description(JNIEnv *env, jclass cls, jstring jd)              
     if (d) (*env)->ReleaseStringUTFChars(env, jd, d);
 }
 static void j_set_halation(JNIEnv *env, jclass cls, jint h) { (void)env; (void)cls; filmlut_set_halation(h); }
+static void j_glow_start(JNIEnv *env, jclass cls, jstring jp)                                               /* 0.90 */
+{
+    const char *p = jp ? (*env)->GetStringUTFChars(env, jp, NULL) : NULL;
+    (void)cls;
+    if (p) { filmlut_glow_start(p); (*env)->ReleaseStringUTFChars(env, jp, p); }
+}
+static void j_glow_cancel(JNIEnv *env, jclass cls) { (void)env; (void)cls; filmlut_glow_cancel(); }
 
 static jintArray j_preview(JNIEnv *env, jclass cls, jstring jpath, jint max_w, jint max_h)
 {
@@ -177,6 +184,8 @@ static const JNINativeMethod methods[] = {
     { "setGrainTop", "(I)V",                                                     (void *)j_set_grain_top },
     { "setGrainSize", "(I)V",                                                    (void *)j_set_grain_size },
     { "setCrop",  "(I)V",                                                        (void *)j_set_crop },
+    { "glowStart", "(Ljava/lang/String;)V",                                     (void *)j_glow_start },
+    { "glowCancel", "()V",                                                      (void *)j_glow_cancel },
     { "setFormat", "(I)V",                                                       (void *)j_set_format },
     { "setDescription", "(Ljava/lang/String;)V",                                (void *)j_set_description },
     { "setHalation", "(I)V",                                                     (void *)j_set_halation },

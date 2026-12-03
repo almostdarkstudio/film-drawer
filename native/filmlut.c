@@ -574,7 +574,7 @@ static inline int bs_next(bs_oct *o)
  * silver grain is irregular clumps with no direction"). A first 0.70 blended with smoothstep: the strands went, but
  * each cell flattened into a small square plateau, "stair-stepped edges ... a coarse pixel lattice" (same review).
  * The B-spline has neither. Colour is unchanged (byte-identical). */
-static void grain_row_mono(const lut3d *lut, unsigned char *px, unsigned int width, unsigned int height, unsigned int y)
+static void grain_row_mono_ref(const lut3d *lut, unsigned char *px, unsigned int width, unsigned int height, unsigned int y)
 {
     const int *tr = lut->gtab[0];
     unsigned int x, size = width > height ? width : height;
@@ -621,7 +621,7 @@ static void grain_row_mono(const lut3d *lut, unsigned char *px, unsigned int wid
 #ifndef GR_CHROMA_CBS
 #define GR_CHROMA_CBS 32
 #endif
-static void grain_row_colour(const lut3d *lut, unsigned char *px, unsigned int width, unsigned int height, unsigned int y)
+static void grain_row_colour_ref(const lut3d *lut, unsigned char *px, unsigned int width, unsigned int height, unsigned int y)
 {
     const int *tr = lut->gtab[0], *tg = lut->gtab[1], *tb = lut->gtab[2];
     unsigned int x, size = width > height ? width : height;
@@ -654,9 +654,157 @@ static void grain_row_colour(const lut3d *lut, unsigned char *px, unsigned int w
     }
 }
 
+/* 0.90: the same grain, computed in tight passes. The rows above (kept as the reference, and for a look whose cells
+ * would be smaller than a pixel) walk five octaves at once, each with its position, cell and four column values:
+ * about 30 values alive per pixel. Compiled for the camera that loop keeps them all in memory: ~300 instructions and
+ * ~200 loads and stores per pixel, 1.6-2.0 microseconds per pixel measured on the a7R II, four times what its
+ * arithmetic takes alone (0.90 test build, LOG.TXT "grain ns/px": row 1586-1999, its hashes 120, its blends 284-343).
+ * Here: GR_CH pixels at a time, one octave after the other. For each, first the column values the chunk needs (the
+ * four-row blend of the cell noise, exactly bs_col), then per pixel the four-column blend (exactly bs_next: at pixel x
+ * the octave's position is xoff + x * step, its cell that >> 16, its columns cell - 1 .. cell + 2). Then one loop
+ * puts the octaves together as before. Every value is the same integer as before: the output is byte-identical. */
+#define GR_CH 512
+static inline void oct_run(int *out, unsigned int n, unsigned int pos, unsigned int step, unsigned int seed,
+                           unsigned int cy, const int *wy)
+{
+    int cv[GR_CH + 8];
+    const unsigned int c0 = pos >> 16, nc = ((pos + (n - 1) * step) >> 16) - c0 + 4;
+    const int w0 = wy[0], w1 = wy[1], w2 = wy[2], w3 = wy[3];
+    unsigned int k;
+    for (k = 0; k < nc; k++) {
+        unsigned int cx = c0 - 1 + k;
+        cv[k] = (w0 * tri_noise(cx, cy - 1, seed) + w1 * tri_noise(cx, cy, seed) +
+                 w2 * tri_noise(cx, cy + 1, seed) + w3 * tri_noise(cx, cy + 2, seed)) >> 10;
+    }
+    for (k = 0; k < n; k++) {
+        const int *w = g_bsw[(pos >> 8) & 255], *q = cv + ((pos >> 16) - c0);
+        out[k] = (w[0] * q[0] + w[1] * q[1] + w[2] * q[2] + w[3] * q[3]) >> 10;
+        pos += step;
+    }
+}
+
+/* one octave's row: where it starts, its step, seed, cell row and row weights (as bs_start) */
+typedef struct { unsigned int xoff, step, seed, cy; const int *wy; } oct_row;
+static inline void oct_row_set(oct_row *o, unsigned int y, unsigned int step, unsigned int xoff, unsigned int yoff, unsigned int seed)
+{
+    unsigned int v = y * step + yoff;
+    o->xoff = xoff; o->step = step; o->seed = seed; o->cy = v >> 16; o->wy = g_bsw[(v >> 8) & 255];
+}
+
+static void grain_row_mono(const lut3d *lut, unsigned char *px, unsigned int width, unsigned int height, unsigned int y)
+{
+    const int *tr = lut->gtab[0];
+    unsigned int x, x0, size = width > height ? width : height;
+    unsigned int cells = GR_CELLS_MONO * 10000 / (g_gsize * g_crop);   /* = * 100 / g_gsize uncropped */
+    if (g_fscale != 1.0f) cells = (unsigned int)(cells * g_fscale + 0.5f);   /* 0.89: Format */
+    unsigned int step = size > cells * 3 / 2 ? (cells << 16) / size : 43690;
+    unsigned int step1 = step * GR_OCT_MONO / 10, zstep = step * 2 / 5;
+    oct_row o0, o1, oz;
+    int b0[GR_CH], b1[GR_CH], bz[GR_CH];
+    if (step1 > 65536 || step > 65536) { grain_row_mono_ref(lut, px, width, height, y); return; }
+    oct_row_set(&o0, y, step, 0, 0, 0x5bd1e995u ^ g_seed);
+    oct_row_set(&o1, y, step1, 0x3700u, 0x5300u, 0x27d4eb2fu ^ g_seed);
+    oct_row_set(&oz, y, zstep, 0x6000u, 0x6000u, 0x85ebca6bu ^ g_seed);
+    for (x0 = 0; x0 < width; x0 += GR_CH) {
+        unsigned int n = width - x0 < GR_CH ? width - x0 : GR_CH, i;
+        oct_run(b0, n, o0.xoff + x0 * o0.step, o0.step, o0.seed, o0.cy, o0.wy);
+        oct_run(b1, n, o1.xoff + x0 * o1.step, o1.step, o1.seed, o1.cy, o1.wy);
+        oct_run(bz, n, oz.xoff + x0 * oz.step, oz.step, oz.seed, oz.cy, oz.wy);
+        for (i = 0, x = x0; i < n; i++, x++, px += 3) {
+            int n0 = b0[i], n1 = b1[i], cl = bz[i], r;
+            int nn = (n0 * GR_W0_MONO + n1 * GR_W1_MONO) >> 8;
+            nn = (nn * GR_LUMA + tri_noise(x, y, 0x165667b1u) * GR_FINE) >> 12;
+            nn = (nn * (1024 + (cl * GR_CLUMP2_MONO >> 16)) >> 10) + (cl * GR_COARSE_MONO >> 12);
+            nn += (nn * (nn < 0 ? -nn : nn) >> 10) * GR_TAIL >> 8;
+            r = px[0] + ((nn * tr[px[0]] + (1 << 20)) >> 21);
+            px[0] = px[1] = px[2] = (unsigned char)(r < 0 ? 0 : r > 255 ? 255 : r);
+        }
+    }
+}
+
+static void grain_row_colour(const lut3d *lut, unsigned char *px, unsigned int width, unsigned int height, unsigned int y)
+{
+    const int *tr = lut->gtab[0], *tg = lut->gtab[1], *tb = lut->gtab[2];
+    unsigned int x, x0, size = width > height ? width : height;
+    unsigned int cells = GR_CELLS_CBS * 10000 / (g_gsize * g_crop);
+    if (g_fscale != 1.0f) cells = (unsigned int)(cells * g_fscale + 0.5f);   /* 0.89: Format */
+    /* larger colour grains are smoother: their colour scaled by size^1.5 keeps it in proportion to the brightness grain */
+    const int chroma = (int)(GR_CHROMA_CBS * (g_gsize / 100.0) * sqrt(g_gsize / 100.0) + 0.5);
+    unsigned int step = size > cells * 3 / 2 ? (cells << 16) / size : 43690;
+    unsigned int step1 = step * GR_OCT_CBS / 10, wstep = step * GR_CW / 8, zstep = step * 2 / 5;
+    oct_row o0, o1, ou, ov, oz;
+    int b0[GR_CH], b1[GR_CH], bu[GR_CH], bv[GR_CH], bz[GR_CH];
+    if (step1 > 65536 || step > 65536) { grain_row_colour_ref(lut, px, width, height, y); return; }
+    oct_row_set(&o0, y, step, 0, 0, 0x5bd1e995u ^ g_seed);
+    oct_row_set(&o1, y, step1, 0x3700u, 0x5300u, 0x27d4eb2fu ^ g_seed);
+    oct_row_set(&ou, y, wstep, 0x2100u, 0x4400u, 0x3c6ef372u ^ g_seed);
+    oct_row_set(&ov, y, wstep, 0x9100u, 0xa400u, 0x1b873593u ^ g_seed);
+    oct_row_set(&oz, y, zstep, 0x6000u, 0x6000u, 0x85ebca6bu ^ g_seed);
+    for (x0 = 0; x0 < width; x0 += GR_CH) {
+        unsigned int n = width - x0 < GR_CH ? width - x0 : GR_CH, i;
+        oct_run(b0, n, o0.xoff + x0 * o0.step, o0.step, o0.seed, o0.cy, o0.wy);
+        oct_run(b1, n, o1.xoff + x0 * o1.step, o1.step, o1.seed, o1.cy, o1.wy);
+        oct_run(bu, n, ou.xoff + x0 * ou.step, ou.step, ou.seed, ou.cy, ou.wy);
+        oct_run(bv, n, ov.xoff + x0 * ov.step, ov.step, ov.seed, ov.cy, ov.wy);
+        oct_run(bz, n, oz.xoff + x0 * oz.step, oz.step, oz.seed, oz.cy, oz.wy);
+        for (i = 0, x = x0; i < n; i++, x++, px += 3) {
+            int n0 = b0[i], n1 = b1[i], cl = bz[i];
+            int cu = bu[i] * chroma >> 11, cv = bv[i] * chroma >> 11;
+            int nn = (n0 * GR_W0_CBS + n1 * GR_W1_CBS) >> 8, ln, r, g, b;
+            nn = (nn * GR_LUMA + tri_noise(x, y, 0x165667b1u) * GR_FINE) >> 12;
+            nn = nn * (1024 + (cl * GR_CLUMP_CBS >> 16)) >> 10;
+            nn += (nn * (nn < 0 ? -nn : nn) >> 10) * GR_TAIL >> 8;
+            ln = nn * tg[(px[0] * 77 + px[1] * 150 + px[2] * 29) >> 8];
+            r = px[0] + ((ln + cu * tr[px[0]] + (1 << 20)) >> 21);
+            g = px[1] + ((ln - ((cu + cv) >> 1) * tg[px[1]] + (1 << 20)) >> 21);
+            b = px[2] + ((ln + cv * tb[px[2]] + (1 << 20)) >> 21);
+            px[0] = (unsigned char)(r < 0 ? 0 : r > 255 ? 255 : r);
+            px[1] = (unsigned char)(g < 0 ? 0 : g > 255 ? 255 : g);
+            px[2] = (unsigned char)(b < 0 ? 0 : b > 255 ? 255 : b);
+        }
+    }
+}
+
+static int g_bench_grain = 0;        /* test builds: 1 = time the grain rows after a conversion (LOG.TXT) */
+void filmlut_set_bench_grain(int on) { g_bench_grain = on; }
+static int g_grain_ref = 0;          /* test harness: 1 = the reference rows */
+void filmlut_set_grain_ref(int on) { g_grain_ref = on; }
+
+/* 0.90 TEST BUILD ONLY: what a grain row costs on the camera, ns per pixel, appended to LOG.TXT's line: the reference
+ * row (A) and the passes (B). Rows as a thread gets them: 8 in a row, then 16 skipped. */
+static double tnow(void);
+static void grain_bench(const lut3d *lut, unsigned int width, unsigned int height, char *out, size_t outlen)
+{
+    enum { SLOTS = 6 };
+    unsigned char *row = (unsigned char *)malloc((size_t)width * 3);
+    double t[2], tf;
+    unsigned int x, s8, i;
+    int v, save = g_grain;
+    if (!row || lut->mono) { free(row); return; }
+    if (!g_grain) g_grain = 50;
+    tf = tnow();
+    for (s8 = 0; s8 < SLOTS * 8; s8++) for (x = 0; x < width * 3; x++) row[x] = (unsigned char)(96 + (x & 63));
+    tf = tnow() - tf;
+    for (v = 0; v < 2; v++) {
+        double t0 = tnow();
+        for (s8 = 0; s8 < SLOTS; s8++)
+            for (i = 0; i < 8; i++) {
+                unsigned int y = 1000 + s8 * 24 + i;
+                for (x = 0; x < width * 3; x++) row[x] = (unsigned char)(96 + (x & 63));
+                if (v == 0) grain_row_colour_ref(lut, row, width, height, y);
+                else grain_row_colour(lut, row, width, height, y);
+            }
+        t[v] = (tnow() - t0 - tf) * 1e9 / ((double)width * SLOTS * 8);
+    }
+    g_grain = save;
+    free(row);
+    snprintf(out, outlen, " | grain ns/px: A %.0f B %.0f", t[0], t[1]);
+}
+
 static void grain_row(const lut3d *lut, unsigned char *px, unsigned int width, unsigned int height, unsigned int y)
 {
     if (!g_grain) return;
+    if (g_grain_ref) { if (lut->mono) grain_row_mono_ref(lut, px, width, height, y); else grain_row_colour_ref(lut, px, width, height, y); return; }
     if (lut->mono) grain_row_mono(lut, px, width, height, y);
     else grain_row_colour(lut, px, width, height, y);
 }
@@ -743,6 +891,8 @@ typedef struct {
     float *cwx, *gmax, *kmax;
     float *sf;                  /* 0.88: share of the glow that is a strip light's band (NULL: none) */
     float *kd;                  /* 0.88: white-hot cores dilated one cell (the band starts outside them) */
+    double t_dec;               /* 0.90: seconds the reduced decode took (LOG.TXT) */
+    double tp[5];               /* 0.90 test: of which libjpeg; then sources/labels, stages, final loop, core blur */
 } halo_t;
 
 static void halo_free(halo_t *H)
@@ -795,6 +945,7 @@ static void halo_prepare(halo_t *H, unsigned int width)
 static void box_blur(float *a, float *tmp, int w, int h, int r)
 {
     int pass, x, y;
+    float *col = (float *)malloc(((size_t)w * h + w) * sizeof(float));   /* 0.90: column sums, then the output */
     for (pass = 0; pass < 3; pass++) {
         for (y = 0; y < h; y++) {                       /* horizontal */
             float *row = a + (size_t)y * w, acc = 0;
@@ -807,7 +958,28 @@ static void box_blur(float *a, float *tmp, int w, int h, int r)
             }
             memcpy(row, tmp, (size_t)w * sizeof(float));
         }
-        for (x = 0; x < w; x++) {                       /* vertical */
+        if (col) {
+            /* 0.90: the vertical pass row by row, with one running sum per column: the same additions, subtractions
+             * and divisions in the same order for every cell as the column-by-column loop below (the output is the
+             * same bit for bit), but the map is read and written in memory order. Column by column, every step
+             * landed on a different cache line: on the camera most of a blur's time went there. */
+            float *o = col + w;
+            int n = 0;
+            for (x = 0; x < w; x++) col[x] = 0;
+            for (y = 0; y <= r && y < h; y++) {
+                const float *row = a + (size_t)y * w;
+                for (x = 0; x < w; x++) col[x] += row[x];
+                n++;
+            }
+            for (y = 0; y < h; y++) {
+                float *out = o + (size_t)y * w;
+                for (x = 0; x < w; x++) out[x] = col[x] / n;
+                if (y - r >= 0) { const float *row = a + (size_t)(y - r) * w; for (x = 0; x < w; x++) col[x] -= row[x]; n--; }
+                if (y + r + 1 < h) { const float *row = a + (size_t)(y + r + 1) * w; for (x = 0; x < w; x++) col[x] += row[x]; n++; }
+            }
+            memcpy(a, o, (size_t)w * h * sizeof(float));
+        } else
+        for (x = 0; x < w; x++) {                       /* vertical (no memory for the above) */
             float acc = 0;
             int n = 0;
             for (y = -r; y <= r; y++) if (y >= 0 && y < h) { acc += a[(size_t)y * w + x]; n++; }
@@ -819,6 +991,7 @@ static void box_blur(float *a, float *tmp, int w, int h, int r)
             for (y = 0; y < h; y++) a[(size_t)y * w + x] = tmp[y];
         }
     }
+    free(col);
 }
 
 typedef struct { struct jpeg_error_mgr pub; jmp_buf jump; } halo_err;
@@ -960,6 +1133,80 @@ void filmlut_set_halo_area(float lo, float hi) { g_area_lo = lo; g_area_hi = hi;
 
 /* Pre-pass: 1/8-scale decode -> source map -> glow. Returns 1 if built (H->g set). Any failure just means no halation.
  * use_preview: build it from the embedded preview instead (fast; for screen previews only). */
+/* 0.90: one stage (tight, mid or wide) of the round glow, as its own job: the three run side by side on the camera's
+ * cores (halo_build). Each works on its own map from shared, read-only inputs, so the result is the same bit for bit
+ * as one after the other; before, the whole map was built on one core while three stood idle. */
+typedef struct {
+    int k, w, h, r;                     /* stage 0..2, map size, first blur's radius */
+    size_t n;
+    float A, C, rs;
+    const float *src, *blob, *strip, *prox;
+    const int *lab;
+    float *a;                           /* in: the sources; out: this stage's glow */
+    float *tmp;                         /* its own blur line */
+    float *sbm;                         /* stage 0, out: the strips' band (malloc'd) or NULL */
+} halo_stage_t;
+
+static void *halo_stage(void *arg)
+{
+    halo_stage_t *S = (halo_stage_t *)arg;
+    const int k = S->k;
+    const size_t n = S->n;
+    const float *src = S->src, *blob = S->blob, *strip = S->strip, *prox = S->prox, rs = S->rs;
+    const int *lab = S->lab;
+    float *a = S->a, *tmp = S->tmp, *sbm = NULL;
+    size_t i;
+    int r2k = (int)(S->r / 0.6325f * (k == 1 ? g_rmid2 : 1.0f) + 0.5f);          /* 1 / sqrt(0.4) */
+    float A2k = 6.2832f * 3.0f * ((2 * r2k + 1) * (2 * r2k + 1) - 1) / 12.0f;
+    box_blur(a, tmp, S->w, S->h, S->r);         /* light gathered round each cell */
+    float Pk = k == 0 ? HAL_P : g_pwide;       /* 0.83: mid and wide parts grow less with gathered light */
+    float comp = (float)pow(g_qref, HAL_P - Pk); /* ... a lamp of g_qref cells keeps its glow */
+    for (i = 0; i < n; i++) {
+        float q, qq, wo, wn;
+        /* 0.90: a cell that is no source gets 0 below whatever its weight: skip the weight's pow() calls (most cells,
+         * and most of the map's time on the camera, which has no fast maths) */
+        if (!(src[i] > 0)) { a[i] = 0.0f; continue; }
+        q = S->A * a[i] * rs;
+        qq = q > 0.05f ? q : 0.05f; wo = (float)pow(qq, HAL_P - 1.0f);
+        if (lab) {
+            /* 0.84: how many sources' worth of light is gathered here: all of it / this source's own (at most
+             * its whole blob). One source, however large: 1, the weight as in 0.82. N similar sources: the
+             * extra compression (ratio)^(Pk - HAL_P) makes their glow grow as N^Pk, not N^HAL_P. */
+            float own = lab[i] >= 0 ? blob[lab[i]] : qq, ratio;
+            if (own > qq) own = qq;
+            ratio = qq / (own > 0.05f ? own : 0.05f);
+            wn = wo * (k == 0 ? 1.0f : (float)pow(ratio, Pk - HAL_P));
+            /* 0.84: one LARGE source (a strip light) glows closer to in proportion to its light than a small
+             * lamp: above g_big_ref cells of its own core, its weight grows as (own / ref)^(g_big_p - HAL_P).
+             * Small lamps (below ref) are untouched. 0.83's garage tube had lost most of its halo (review). */
+            if (g_strips) {
+                /* 0.88: a strip's extra weight to the tight and (faintly) the wide stage, by its elongation */
+                if (lab[i] >= 0 && blob[lab[i]] > g_big_ref) {
+                    float sh = strip ? strip[6 * lab[i]] : 1.0f, e = (g_big_p - HAL_P) + sh * (STRIP_E[k] - (g_big_p - HAL_P));
+                    wn *= (float)pow(blob[lab[i]] / g_big_ref, e);
+                }
+            }
+            else if (g_big_p > HAL_P && lab[i] >= 0 && blob[lab[i]] > g_big_ref)
+                wn *= (float)pow(blob[lab[i]] / g_big_ref, g_big_p - HAL_P);
+        } else {
+            wn = comp * (float)pow(qq, Pk - 1.0f);
+            if (wn > wo) wn = wo;                       /* 0.83: never more than before */
+        }
+        a[i] = src[i] > 0 ? src[i] * wn : 0.0f;
+    }
+    if (k == 0 && g_strips && lab && (sbm = S->sbm = (float *)malloc(n * sizeof(float))) != NULL) {
+        /* 0.88: the strips' band: their share of the tight light, spread the same way */
+        for (i = 0; i < n; i++) sbm[i] = prox ? a[i] * prox[i]
+                                     : lab[i] >= 0 && blob[lab[i]] > g_big_ref ? a[i] * (strip ? strip[6 * lab[i]] : 1.0f) : 0.0f;
+        box_blur(sbm, tmp, S->w, S->h, r2k);
+        for (i = 0; i < n; i++) sbm[i] = sbm[i] > 0 ? HAL_ROUND_K * S->C * g_kscale[0] * A2k * rs * sbm[i] : 0.0f;
+    }
+    box_blur(a, tmp, S->w, S->h, r2k);
+    for (i = 0; i < n; i++) a[i] = a[i] > 0 ? HAL_ROUND_K * S->C * g_kscale[k] * A2k * rs * a[i] : 0.0f;
+    return NULL;
+}
+
+static double tnow(void);
 static int halo_build(const char *path, halo_t *H, int strength, int use_preview)
 {
     struct jpeg_decompress_struct d;
@@ -969,6 +1216,8 @@ static int halo_build(const char *path, halo_t *H, int strength, int use_preview
     float *volatile m = NULL;
     float *volatile km = NULL;
     float *tmp, *t, *w, *mid, *sbm = NULL;
+    volatile double t_dec = 0, t_jpg = 0;
+    double tq[5];
     int x, y;
     memset(H, 0, sizeof *H);
     if (!strength || !(f = fopen(path, "rb"))) return 0;
@@ -983,6 +1232,7 @@ static int halo_build(const char *path, halo_t *H, int strength, int use_preview
         if (off < 0) { fclose(f); return 0; }
         use_preview = off > 0;
     }
+    t_dec = tnow();
     jpeg_create_decompress(&d);
     jpeg_stdio_src(&d, f);
     jpeg_read_header(&d, TRUE);
@@ -1003,12 +1253,17 @@ static int halo_build(const char *path, halo_t *H, int strength, int use_preview
     for (y = 0; d.output_scanline < d.output_height; y++) {
         const JSAMPLE *p;
         float *cell = m + (size_t)(y / 2) * H->w, *kcell = km + (size_t)(y / 2) * H->w;
-        jpeg_read_scanlines(&d, row, 1);
+        { double tj = tnow(); jpeg_read_scanlines(&d, row, 1); t_jpg += tnow() - tj; }
         p = row[0];
         for (x = 0; x < (int)d.output_width; x++, p += 3) {
-            float L = (0.2126f * p[0] + 0.7152f * p[1] + 0.0722f * p[2]) / 255.0f, v;
-            int mn = p[0] < p[1] ? p[0] : p[1];
+            float L, v;
+            int mn = p[0] < p[1] ? p[0] : p[1], mx = p[0] > p[1] ? p[0] : p[1];
             mn = mn < p[2] ? mn : p[2];
+            mx = mx > p[2] ? mx : p[2];
+            /* 0.90: luminance is at most the brightest channel: well below HAL_LO (191.25 of 255) neither value below
+             * can be above 0, so the cell keeps what it has; most pixels, without any float maths */
+            if (mx < 190) continue;
+            L = (0.2126f * p[0] + 0.7152f * p[1] + 0.0722f * p[2]) / 255.0f;
             v = smooth01(HAL_LO, HAL_HI, L);
             /* 0.82: halation is light that crossed every layer, bounced off the base and came back into the red-sensitive
              * layer: green and blue light are mostly absorbed on the way, so a green or blue neon gives little of it,
@@ -1025,6 +1280,8 @@ static int halo_build(const char *path, halo_t *H, int strength, int use_preview
     jpeg_finish_decompress(&d);
     jpeg_destroy_decompress(&d);
     fclose(f);
+    H->t_dec = tnow() - t_dec; H->tp[0] = t_jpg;
+    tq[0] = tnow();
     {
         size_t n = (size_t)H->w * H->h, i;
         float ev, day = 1.0f, A1, A2, A3, dmild;
@@ -1157,6 +1414,7 @@ static int halo_build(const char *path, halo_t *H, int strength, int use_preview
                 } else { free(prox); prox = NULL; }
                 free(bsw); free(bc);
             }
+            tq[1] = tnow();
             memcpy(t, src, n * sizeof(float));
             memcpy(mid, src, n * sizeof(float));
             memcpy(w, src, n * sizeof(float));
@@ -1166,52 +1424,33 @@ static int halo_build(const char *path, halo_t *H, int strength, int use_preview
             Ck[0] = HAL_C1; Ck[1] = HAL_C2; Ck[2] = HAL_C3;
             float rs = g_res_norm ? (g_ref_w / H->w) * (g_ref_w / H->w) : 1.0f;
             if (blob) for (i = 0; i < (size_t)nbl; i++) blob[i] *= rs;
-            for (k = 0; k < 3; k++) {
-                int r2k = (int)(rk[k] / 0.6325f * (k == 1 ? g_rmid2 : 1.0f) + 0.5f);          /* 1 / sqrt(0.4) */
-                float A2k = 6.2832f * 3.0f * ((2 * r2k + 1) * (2 * r2k + 1) - 1) / 12.0f;
-                box_blur(acc[k], tmp, H->w, H->h, rk[k]);         /* light gathered round each cell */
-                float Pk = k == 0 ? HAL_P : g_pwide;       /* 0.83: mid and wide parts grow less with gathered light */
-                float comp = (float)pow(g_qref, HAL_P - Pk); /* ... a lamp of g_qref cells keeps its glow */
-                for (i = 0; i < n; i++) {
-                    float q = Ak[k] * acc[k][i] * rs;
-                    float qq = q > 0.05f ? q : 0.05f, wo = (float)pow(qq, HAL_P - 1.0f), wn;
-                    if (lab) {
-                        /* 0.84: how many sources' worth of light is gathered here: all of it / this source's own (at most
-                         * its whole blob). One source, however large: 1, the weight as in 0.82. N similar sources: the
-                         * extra compression (ratio)^(Pk - HAL_P) makes their glow grow as N^Pk, not N^HAL_P. */
-                        float own = lab[i] >= 0 ? blob[lab[i]] : qq, ratio;
-                        if (own > qq) own = qq;
-                        ratio = qq / (own > 0.05f ? own : 0.05f);
-                        wn = wo * (k == 0 ? 1.0f : (float)pow(ratio, Pk - HAL_P));
-                        /* 0.84: one LARGE source (a strip light) glows closer to in proportion to its light than a small
-                         * lamp: above g_big_ref cells of its own core, its weight grows as (own / ref)^(g_big_p - HAL_P).
-                         * Small lamps (below ref) are untouched. 0.83's garage tube had lost most of its halo (review). */
-                        if (g_strips) {
-                            /* 0.88: a strip's extra weight to the tight and (faintly) the wide stage, by its elongation */
-                            if (lab[i] >= 0 && blob[lab[i]] > g_big_ref) {
-                                float sh = strip ? strip[6 * lab[i]] : 1.0f, e = (g_big_p - HAL_P) + sh * (STRIP_E[k] - (g_big_p - HAL_P));
-                                wn *= (float)pow(blob[lab[i]] / g_big_ref, e);
-                            }
-                        }
-                        else if (g_big_p > HAL_P && lab[i] >= 0 && blob[lab[i]] > g_big_ref)
-                            wn *= (float)pow(blob[lab[i]] / g_big_ref, g_big_p - HAL_P);
-                    } else {
-                        wn = comp * (float)pow(qq, Pk - 1.0f);
-                        if (wn > wo) wn = wo;                       /* 0.83: never more than before */
-                    }
-                    acc[k][i] = src[i] > 0 ? src[i] * wn : 0.0f;
+            {
+                /* 0.90: the three stages side by side (halo_stage); one that cannot get a thread runs here */
+                halo_stage_t st[3];
+                pthread_t th[3];
+                int started[3] = {0, 0, 0};
+                float *tm[3];
+                tm[0] = tmp;
+                tm[1] = (float *)malloc((size_t)(H->w > H->h ? H->w : H->h) * sizeof(float));
+                tm[2] = (float *)malloc((size_t)(H->w > H->h ? H->w : H->h) * sizeof(float));
+                for (k = 0; k < 3; k++) {
+                    st[k].k = k; st[k].w = H->w; st[k].h = H->h; st[k].r = rk[k]; st[k].n = n;
+                    st[k].A = Ak[k]; st[k].C = Ck[k]; st[k].rs = rs;
+                    st[k].src = src; st[k].blob = blob; st[k].strip = strip; st[k].prox = prox; st[k].lab = lab;
+                    st[k].a = acc[k]; st[k].tmp = tm[k]; st[k].sbm = NULL;
                 }
-                if (k == 0 && g_strips && lab && (sbm = (float *)malloc(n * sizeof(float))) != NULL) {
-                    /* 0.88: the strips' band: their share of the tight light, spread the same way */
-                    for (i = 0; i < n; i++) sbm[i] = prox ? acc[0][i] * prox[i]
-                                                 : lab[i] >= 0 && blob[lab[i]] > g_big_ref ? acc[0][i] * (strip ? strip[6 * lab[i]] : 1.0f) : 0.0f;
-                    box_blur(sbm, tmp, H->w, H->h, r2k);
-                    for (i = 0; i < n; i++) sbm[i] = sbm[i] > 0 ? HAL_ROUND_K * Ck[0] * g_kscale[0] * A2k * rs * sbm[i] : 0.0f;
+                for (k = 1; k < 3; k++)
+                    started[k] = tm[k] && pthread_create(&th[k], NULL, halo_stage, &st[k]) == 0;
+                halo_stage(&st[0]);
+                for (k = 1; k < 3; k++) {
+                    if (started[k]) pthread_join(th[k], NULL);
+                    else { st[k].tmp = tmp; halo_stage(&st[k]); }
                 }
-                box_blur(acc[k], tmp, H->w, H->h, r2k);
-                for (i = 0; i < n; i++) acc[k][i] = acc[k][i] > 0 ? HAL_ROUND_K * Ck[k] * g_kscale[k] * A2k * rs * acc[k][i] : 0.0f;
+                sbm = st[0].sbm;
+                free(tm[1]); free(tm[2]);
             }
             free(src); free(lab); free(blob); free(strip); free(prox);
+            tq[2] = tnow();
         } else {
             box_blur(t, tmp, H->w, H->h, r1);
             box_blur(mid, tmp, H->w, H->h, r2);
@@ -1252,6 +1491,7 @@ static int halo_build(const char *path, halo_t *H, int strength, int use_preview
             w[i] = g * (1.0f - m[i]);                   /* not on the source cells themselves */
         }
         free(mid);
+        tq[3] = tnow();
         H->sf = sbm;
         /* 0.29: white-hot cores (km) get lifted back to white in halo_row: the 800T LUT maps white to ~224 grey */
         r = H->w / 400; if (r < 1) r = 1;
@@ -1267,6 +1507,8 @@ static int halo_build(const char *path, halo_t *H, int strength, int use_preview
         H->g = w;
         H->c = t;
         H->k = km;
+        tq[4] = tnow();
+        if (g_halo_round) { H->tp[1] = tq[1] - tq[0]; H->tp[2] = tq[2] - tq[1]; H->tp[3] = tq[3] - tq[2]; H->tp[4] = tq[4] - tq[3]; }
     }
     H->s = strength / 100.0f;
     return 1;
@@ -1431,6 +1673,62 @@ static int glow_build(const char *path, halo_t *H, int strength, int use_preview
 {
     if (lut && (lut->mono || lut->irc)) return bloom_build(path, H, strength, use_preview, lut);
     return halo_build(path, H, strength, use_preview);
+}
+
+/* 0.90: the halation map started ahead of the conversion. On the a7R II the map takes 7-10 s on one core (5-7 s of it
+ * the reduced decode, which cannot be split or shortened without changing the map), and it ran after the app had already
+ * waited ~4 s for the camera to finish writing and ~3 s preparing the look, with three cores idle. Now the app starts it
+ * as soon as the job is taken (filmlut_glow_start: it only reads the photo), and the conversion picks it up
+ * (glow_take) if it was built for the same photo, strength and format; anything else, and the map is built as before.
+ * The map is the same one either way. */
+static struct {
+    pthread_t th;
+    int started, ok, strength, format;
+    char path[512];
+    halo_t H;
+} g_pre;
+static int g_pre_used;                       /* LOG.TXT: this conversion's map came from the early start */
+
+static void *glow_pre_thread(void *arg)
+{
+    (void)arg;
+    g_pre.ok = halo_build(g_pre.path, &g_pre.H, g_pre.strength, 0);
+    return NULL;
+}
+
+void filmlut_glow_cancel(void)
+{
+    if (!g_pre.started) return;
+    pthread_join(g_pre.th, NULL);
+    halo_free(&g_pre.H);
+    g_pre.started = 0; g_pre.ok = 0;
+}
+
+void filmlut_glow_start(const char *path)
+{
+    filmlut_glow_cancel();
+    if (!g_halation || !path || strlen(path) >= sizeof g_pre.path) return;
+    strcpy(g_pre.path, path);
+    g_pre.strength = g_halation; g_pre.format = g_format; g_pre.ok = 0;
+    memset(&g_pre.H, 0, sizeof g_pre.H);
+    g_pre.started = pthread_create(&g_pre.th, NULL, glow_pre_thread, NULL) == 0;
+}
+
+/* The conversion's glow map: the one started early if it is this photo's, else built now. */
+static int glow_take(const char *path, halo_t *H, int strength, const lut3d *lut)
+{
+    g_pre_used = 0;
+    if (g_pre.started) {
+        int mine;
+        pthread_join(g_pre.th, NULL);
+        g_pre.started = 0;
+        mine = g_pre.ok && strength == g_pre.strength && g_format == g_pre.format && !strcmp(path, g_pre.path)
+               && !(lut && (lut->mono || lut->irc));
+        if (mine) { *H = g_pre.H; memset(&g_pre.H, 0, sizeof g_pre.H); g_pre.ok = 0; g_pre_used = 1; return 1; }
+        halo_free(&g_pre.H);
+        g_pre.ok = 0;
+    }
+    return glow_build(path, H, strength, 0, lut);
 }
 
 /* Adds the glow to one output row y (of out_h rows): screen blend of a red-orange tint.
@@ -1608,7 +1906,18 @@ static void err_init(err_mgr *e)
 
 static volatile int g_progress = 0;   /* 0..1000 */
 static volatile int g_cancel = 0;
-static char g_stats[256] = "";
+static char g_stats[700] = "";
+/* 0.90 test: what the library was compiled as, in LOG.TXT */
+#if defined(__ARM_ARCH_7A__) && !defined(__SOFTFP__)
+#define BUILD_TAG "v7-vfp"
+#elif defined(__ARM_ARCH_7A__)
+#define BUILD_TAG "v7-softfp"
+#elif defined(__arm__)
+#define BUILD_TAG "arm5-softfloat"
+#else
+#define BUILD_TAG "pc"
+#endif
+static double g_tglow;                       /* 0.90: time to build the glow map (LOG.TXT) */
 
 int filmlut_progress(void) { return g_progress; }
 void filmlut_cancel(void) { g_cancel = 1; }
@@ -2198,7 +2507,7 @@ static int apply_serial(const char *in_path, const char *out_path,
     p.width = d.output_width;
     p.height = win.h;
     p.xs = win.xs; p.ow = win.ow;
-    glow_build(in_path, &p.halo, g_halation, 0, &lut);
+    glow_take(in_path, &p.halo, g_halation, &lut);
     halo_window(&p.halo, &win);
     halo_prepare(&p.halo, d.output_width);
     p.rows_per_slot = d.rec_outbuf_height < 16 ? 16 : d.rec_outbuf_height;
@@ -2376,6 +2685,7 @@ typedef struct {
     int c_ok;
     JDIMENSION height;                  /* rows this encoder receives */
     double busy, wait;
+    double t_lut, t_glow, t_grain;      /* 0.90: where the busy time goes (the rest: encoding) */
     size_t *seg_start, *seg_end;        /* per MCU row, offsets in dest */
     int nseg;
 } enc_t;
@@ -2460,9 +2770,13 @@ static void *par_encoder(void *arg)
 
         for (i = 0; i < s->nrows; i++) {
             unsigned y = (unsigned)(u * 8 + i);
+            double ta = tnow(), tb, tc;
             filmlut_lut_rgb(p->lut, s->rows[i], p->width);
+            tb = tnow();
             halo_row(&p->halo, s->rows[i], p->width, p->height, y);
+            tc = tnow();
             grain_row(p->lut, s->rows[i], p->width, p->height, y);
+            e->t_lut += tb - ta; e->t_glow += tc - tb; e->t_grain += tnow() - tc;
         }
         rows_cut(s->rows, s->nrows, p->width, p->xs, p->ow);
         jpeg_write_scanlines(c, s->rows, s->nrows);
@@ -2572,7 +2886,9 @@ static int apply_parallel(const char *in_path, const char *tmp_path,
     markers_to_srgb(d.marker_list);                    /* what the LUT gives is sRGB; the thumbnail goes in at the stitch */
     p->markers = d.marker_list;
     p->units = (int)((p->height + 7) / 8);
-    glow_build(in_path, &p->halo, g_halation, 0, p->lut);
+    g_tglow = tnow();
+    glow_take(in_path, &p->halo, g_halation, p->lut);
+    g_tglow = tnow() - g_tglow;
     halo_window(&p->halo, &win);
     halo_prepare(&p->halo, p->width);
     for (i = 0; i < PSLOTS; i++) {
@@ -2712,13 +3028,23 @@ finish:
     }
 
     {
-        double eb = 0, ew = 0;
-        for (i = 0; i < NENC; i++) { eb += p->enc[i].busy; ew += p->enc[i].wait; }
+        double eb = 0, ew = 0, el = 0, eg = 0, er = 0;
+        for (i = 0; i < NENC; i++) {
+            eb += p->enc[i].busy; ew += p->enc[i].wait;
+            el += p->enc[i].t_lut; eg += p->enc[i].t_glow; er += p->enc[i].t_grain;
+        }
         snprintf(g_stats, sizeof g_stats,
                  "parallel x%d cpus=%ld total=%.1fs | decode busy %.1f wait %.1f | lut+encode busy %.1f wait %.1f (sum of %d)"
+                 " [lut %.2f glow %.2f grain %.2f encode %.2f] | glow map %.2f (decode %.2f jpeg %.2f; src %.2f stages %.2f final %.2f core %.2f)%s " BUILD_TAG ""
                  " | tail %.1f split %.2f write %.1f",
                  NENC, online_cpus(), tnow() - t_start, dec_busy, dec_wait, eb, ew, NENC,
+                 el, eg, er, eb - el - eg - er, g_tglow, p->halo.t_dec, p->halo.tp[0], p->halo.tp[1], p->halo.tp[2], p->halo.tp[3], p->halo.tp[4], g_pre_used ? " started early" : "",
                  t_dec_end, t_split, t_write);
+    }
+    {
+        static int benched = 0;
+        size_t sn = strlen(g_stats);
+        if (!p->failed && benched < 2 && g_bench_grain) { benched++; grain_bench(p->lut, p->width, p->height, g_stats + sn, sizeof g_stats - sn); }
     }
     for (i = 0; i < NENC; i++) {
         if (p->enc[i].c_ok) jpeg_destroy_compress(&p->enc[i].c);

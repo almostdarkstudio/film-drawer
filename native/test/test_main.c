@@ -107,8 +107,12 @@ int main(int argc, char **argv)
         filmlut_force_serial(!strcmp(argv[1], "serial"));
         lut = read_file(argv[4], &len);
         for (i = 0; i < n; i++) {
-            double t0 = now();
-            int rc = filmlut_apply(argv[2], argv[3], lut, len, 95, msg, sizeof msg);
+            double t0;
+            int rc;
+            /* 0.90: FILMLUT_PRESTART=1: the glow map started ahead, as the app does; =2: for another photo (must be dropped) */
+            if (getenv("FILMLUT_PRESTART")) filmlut_glow_start(atoi(getenv("FILMLUT_PRESTART")) == 2 ? argv[4] : argv[2]);
+            t0 = now();
+            rc = filmlut_apply(argv[2], argv[3], lut, len, 95, msg, sizeof msg);
             tmp_name(argv[3], tmp);
             printf("run %d: rc=%d %.2fs progress=%d tmp_left=%d %s\n    %s\n", i + 1, rc, now() - t0, filmlut_progress(), exists(tmp), msg, filmlut_stats());
             if (rc != 0 || exists(tmp)) return 1;

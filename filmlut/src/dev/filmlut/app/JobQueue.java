@@ -201,21 +201,64 @@ public final class JobQueue {
      * folder holds the same number of files and the photo and its RAW have the same sizes for 2 s in a row (checked
      * every 0.5 s, at most 30 s). Returns a note for LOG.TXT if it had to wait, else null.
      */
-    private static String waitQuiet(File in) {
+    private static String waitQuiet(File in) { return waitQuiet(in, null); }
+
+    /** changed[0] (0.90): set if the folder or the files changed while this watched (what was prepared meanwhile is redone). */
+    private static String waitQuiet(File in, boolean[] changed) {
         File dir = in.getParentFile();
         String base = in.getName().replaceFirst("\\.[^.]*$", "");
         File raw = new File(dir, base + ".ARW");
         long start = System.currentTimeMillis();
         String last = null;
         int same = 0;
-        for (int i = 0; i < 60; i++) {
+        // 0.90: "the same for 2 s in a row" by the clock. It was four equal readings 0.5 s apart, but listing the photo
+        // folder takes ~0.35 s on the camera, so a quiet card cost 4.2 s for every photo (LOG.TXT, 2-3 Dec).
+        long since = 0;
+        boolean quiet = false;
+        for (int i = 0; i < 60 && System.currentTimeMillis() - start < 30000; i++) {
             String[] names = dir == null ? null : dir.list();
             String now = (names == null ? -1 : names.length) + "/" + in.length() + "/" + raw.length();
-            if (now.equals(last)) { if (++same >= 4) break; } else { same = 0; last = now; }
+            long t = System.currentTimeMillis();
+            if (now.equals(last)) { same++; if (t - since >= 2000) { quiet = true; break; } }
+            else { if (last != null && changed != null) changed[0] = true; same = 0; last = now; since = t; }
             try { Thread.sleep(500); } catch (InterruptedException e) { break; }
         }
         long ms = System.currentTimeMillis() - start;
-        return ms > 2600 ? "waited " + ms / 100 / 10.0 + " s for the camera to finish writing" + (same < 4 ? " (gave up)" : "") : null;
+        return ms > 2600 ? "waited " + ms / 100 / 10.0 + " s for the camera to finish writing" + (!quiet ? " (gave up)" : "") : null;
+    }
+
+    /** The job's settings for the native code (before the halation map is started, and again before the conversion). */
+    private static void setJob(Job job) {
+        Native.setGrain(job.grain);
+        Native.setHalation(job.look.halation);
+        Native.setGrainTop(job.look.grainTop);
+        Native.setGrainSize(job.look.grainSize);
+        Native.setCrop(job.crop);
+        Native.setFormat(job.format);
+    }
+
+    /** A job's look as the conversion gets it: film balance and filter applied. */
+    private static final class Prep { byte[] lut; String note; boolean filtered; }
+
+    /** Reads the photo only. glow (0.90): also start its halation map (colour looks; Native.apply takes it). */
+    private Prep prepare(Job job, boolean glow) throws Exception {
+        Prep p = new Prep();
+        byte[] lut = looks.lut(job.look);
+        if (glow && job.look.halation > 0 && !BwFilter.isMono(lut) && !"aerochrome".equals(job.look.id))
+            Native.glowStart(job.in.getAbsolutePath());
+        if (job.wbMode > 0 && job.look.wb > 0) {
+            // White balance: Film (0.64): the film's cast put back from what auto chose (FilmBalance)
+            FilmBalance.Result fb = FilmBalance.apply(lut, job.in, job.look.filmK(job.in.getAbsolutePath()), job.wbMode == 1 ? job.look.wbShare / 100.0 : 0, job.look.wbRed / 100.0);
+            if (fb.lut != null) lut = fb.lut;
+            p.note = fb.note;
+        }
+        if (BwFilter.applies(job.bwFilter, job.look.id, lut)) {   // 0.75: the filter on the lens
+            lut = BwFilter.apply(lut, job.bwFilter, job.look.id);
+            p.note = (p.note != null ? p.note + ", " : "") + "filter " + BwFilter.NAMES[job.bwFilter];
+            p.filtered = true;
+        }
+        p.lut = lut;
+        return p;
     }
 
     // Nice +5: below the UI and the camera's own work, but not starved like BACKGROUND (+10),
@@ -237,8 +280,26 @@ public final class JobQueue {
             String err = null;
             long t0 = System.currentTimeMillis(), size = 0;
             String retried = "", wbNote = null;
-            String quiet = waitQuiet(job.in);
+            // 0.90: while the card is watched, what only READS the photo is done alongside: the look is prepared (film
+            // balance, filter) and the halation map started. Nothing is written until the card is quiet, as before. If
+            // the files changed meanwhile (the camera was still writing), all of it is thrown away and done again.
+            setJob(job);
+            final Job fj = job;
+            final Prep[] early = new Prep[1];
+            Thread pt = new Thread("prep") {
+                @Override public void run() {
+                    Process.setThreadPriority(PRIORITY);
+                    try { early[0] = prepare(fj, true); } catch (Throwable t) { early[0] = null; }
+                }
+            };
+            pt.start();
+            boolean[] changed = new boolean[1];
+            String quiet = waitQuiet(job.in, changed);
+            long tq = System.currentTimeMillis();
+            try { pt.join(); } catch (InterruptedException e) { return; }
+            if (changed[0]) { try { Native.glowCancel(); } catch (Throwable t) { } early[0] = null; }
             if (quiet != null) retried += "  (" + quiet + ")";
+            retried += "  (ready " + (System.currentTimeMillis() - t0) + " ms: card " + (tq - t0) + (changed[0] ? ", redone" : "") + ")";
             // 0.58: once (on the a7R II) a conversion into a new folder reported OK but left an empty file. The result is
             // checked: an empty or tiny file is deleted and converted once more; if it is still bad, the job fails.
             for (int attempt = 0; attempt < 2; attempt++) {
@@ -246,25 +307,12 @@ public final class JobQueue {
                     File dir = job.out.getParentFile();
                     if (!dir.isDirectory() && !dir.mkdirs()) err = "cannot create " + dir;
                     else {
-                        Native.setGrain(job.grain);
-                        Native.setHalation(job.look.halation);
-                        Native.setGrainTop(job.look.grainTop);
-                        Native.setGrainSize(job.look.grainSize);
-                        Native.setCrop(job.crop);
-                        Native.setFormat(job.format);
-                        byte[] lut = looks.lut(job.look);
-                        if (job.wbMode > 0 && job.look.wb > 0) {
-                            // White balance: Film (0.64): the film's cast put back from what auto chose (FilmBalance)
-                            FilmBalance.Result fb = FilmBalance.apply(lut, job.in, job.look.filmK(job.in.getAbsolutePath()), job.wbMode == 1 ? job.look.wbShare / 100.0 : 0, job.look.wbRed / 100.0);
-                            if (fb.lut != null) lut = fb.lut;
-                            wbNote = fb.note;
-                        }
-                        if (BwFilter.applies(job.bwFilter, job.look.id, lut)) {   // 0.75: the filter on the lens
-                            lut = BwFilter.apply(lut, job.bwFilter, job.look.id);
-                            wbNote = (wbNote != null ? wbNote + ", " : "") + "filter " + BwFilter.NAMES[job.bwFilter];
-                        }
-                        Native.setDescription(description(job, BwFilter.applies(job.bwFilter, job.look.id, lut)));   // 0.89: the look in the photo's EXIF description
-                        err = Native.apply(job.in.getAbsolutePath(), job.out.getAbsolutePath(), lut, 95);
+                        setJob(job);
+                        Prep pr = attempt == 0 && early[0] != null ? early[0] : prepare(job, false);
+                        early[0] = null;
+                        wbNote = pr.note;
+                        Native.setDescription(description(job, pr.filtered));   // 0.89: the look in the photo's EXIF description
+                        err = Native.apply(job.in.getAbsolutePath(), job.out.getAbsolutePath(), pr.lut, 95);
                     }
                 } catch (Throwable t) {
                     err = t.toString();
@@ -287,6 +335,7 @@ public final class JobQueue {
                 if (attempt == 1) err = "the converted file came out empty (" + size + " bytes)";
                 else try { Thread.sleep(500); } catch (InterruptedException e) { break; }
             }
+            try { Native.glowCancel(); } catch (Throwable t) { }   // 0.90: a map no conversion took
             long ms = System.currentTimeMillis() - t0;
             String st;
             try { st = Native.stats(); } catch (Throwable t) { st = "?"; }

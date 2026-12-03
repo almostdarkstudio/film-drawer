@@ -1338,3 +1338,52 @@ house frame (DSC02166) was the one that worked.
 - EXIF ImageDescription (IFD0 0x010E) gets the look, B&W filter and format ("Portra 400, 6x7"), written in place: the
   a7R II reserves 32 bytes of spaces there, so nothing in the file moves. Not written if the tag is missing.
 - Test harness: FILMLUT_FORMAT=0..6, FILMLUT_DESC="...".
+
+## 0.90: faster conversions (same pixels); finer timings in LOG.TXT
+Speed only; the output is byte-identical to 0.89 (90 conversions against a test build of the 0.89 source: 800T, 50D,
+Almost Dark, Tri-X and Aerochrome bloom, glow 25-100, Formats, 1.2x crop, strips off).
+- The camera's photos have no restart markers (checked: no DRI in an M-size file), so the decode cannot be split
+  across cores. On the camera a conversion is bound by the three look/glow/grain/encode threads; all four cores are
+  busy most of the time, so the gains are in doing less work, not in more threads.
+- Glow map (halo_build), which ran on one core before anything else started:
+  - the three stages (tight, mid, wide) run side by side (halo_stage), each on its own map from shared read-only
+    inputs;
+  - a cell that is no light source gets weight 0 whatever its pow() terms: they are skipped (most cells; on the PC
+    the stages' pow() calls were 10x the cost of the blurs);
+  - reduced decode: a pixel whose brightest channel is under 190 cannot be a source (HAL_LO is 191.25) or white-hot:
+    skipped before any float maths;
+  - box_blur's vertical pass goes row by row with a running sum per column: the same operations in the same order
+    per cell, read in memory order (falls back to the old loop without memory).
+  PC, M-size garage, 800T: map maths 65 -> 20 ms, whole conversion 0.50 -> 0.46 s. The reduced decode (60 ms on the
+  PC) is now most of the map. The camera has no NEON and a slow pow(), so the share there should be larger: to be read
+  from LOG.TXT.
+- LOG.TXT: after "lut+encode busy": [lut, glow, grain, encode] seconds summed over the threads, and "glow map"
+  seconds with its reduced decode. PC split of the threads' time: grain 40%, look 23%, encode 20%, glow rows 17%.
+- Next, once the camera's numbers are in: grain (five noise layers per pixel for colour), then starting the glow map
+  while Java prepares the look (film balance, 2-3.5 s before the conversion starts).
+- Grain, looked at and left alone: it is integer-only already, about 35 multiplies per pixel (five B-spline octaves x 4,
+  the fine hash, the tone tables). Tried: keeping each octave's four cell rows of noise between a thread's picture rows
+  instead of hashing them again per row (about 5 hashes per pixel saved). Byte-identical, but 15% SLOWER on the PC
+  (0.42 -> 0.49 s summed): the hash costs no more than reading the kept value back. Not kept (the tried source is not
+  in the tree). What is left in grain is the blends themselves; cutting those (colour octaves at half resolution, say)
+  changes pixels and would be a look change. Decide from the camera's [grain] figure in LOG.TXT.
+- On the camera (four test builds, 3 Dec; logs in samples/perf090, b, c, d). Nothing like the PC:
+  - threads' time for an M-size photo: grain 34-48 s of 55-99 s (60%; 40% on the PC), look 9-12, encode 12-19, glow
+    rows 9-20; the glow map 9-12 s on one core even after the savings above (reduced decode 5-8 s, maths 3.5-4.5 s).
+    The library loaded is the v7 VFP one (BUILD_TAG in the log line).
+  - grain benchmark (grain_bench, off by default: g_bench_grain): a row cost 1.5-2.2 us per pixel, its hashes alone
+    0.12 and its blends alone 0.3: the five-octave loop compiled to ~300 instructions and ~200 loads and stores per
+    pixel. Rewritten as passes (oct_run: per 512 pixels, each octave's column values, then its blends, then one loop
+    combining them; the old rows kept as *_ref, FILMLUT has no switch, filmlut_set_grain_ref for tests): 1.0-1.2 us
+    per pixel on the camera, the threads' grain 37 -> 27-29 s. Byte-identical (137 conversions against 0.89, colour
+    and B&W, sizes, formats, crop, a small image, the serial path). The kept-cell-rows idea was slower there too.
+  - JobQueue: the look is prepared (film balance, filter) and the halation map started (Native.glowStart ->
+    filmlut_glow_start, taken by glow_take if it is for the same photo, strength and format) while the card is
+    watched; nothing is written before the card is quiet, and a change seen while watching throws the prepared work
+    away. waitQuiet counts its 2 s by the clock (four readings took 4.2 s: listing the folder takes ~0.35 s).
+    Result: card check 4.2-5.9 -> 3.2-3.5 s, a no-glow job 26-33 -> 22.5 s. Glow jobs 35-41 s (38-58 before): the map
+    started early takes longer (its decode 7-10 s while the camera is still busy after the shot), so the
+    conversion still waits ~7 s for it.
+  - Not checked: that the camera's output is byte-identical to the PC's (the PC checks compare PC builds).
+- Left: the decode (11-15 s busy, one core) and the threads are now about level for a no-glow photo; encode and look
+  are libjpeg and table lookups. Further gains mean changing pixels (grain layers at lower resolution, a faster DCT).
