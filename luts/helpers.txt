@@ -1,0 +1,45 @@
+# One line of character per look, shown under its name on the look card while choosing (0.93).
+# <id> | <text>   Keep to about 32 characters: the card is 240 px wide. Plain words, what you'll see, from the
+# real-scan and datasheet checks where we have them.
+portra400   | Warm skin, soft contrast
+portra160   | Gentle, natural skin, fine grain
+portra800   | Warm and rich, for low light
+gold200     | Golden, warm, nostalgic
+ultramax    | Punchy, warm everyday film
+colorplus   | Warm, a little muted
+ektar100    | Vivid colour, very fine grain
+almostdark  | Our night grade, cinema warmth
+vision500t  | Tungsten cinema film
+vision250d  | Daylight cinema, soft and neutral
+cs800t      | Tungsten, red glow round lights
+cs50d       | Clean daylight cinema, glow
+k2383       | Cinema print: contrast, deep black
+eterna      | Soft, low-contrast cinema film
+fuji400h    | Airy pastels, minty greens
+pro160ns    | Soft and neutral, cool greens
+reala100    | Natural, true-to-life colour
+superia400  | Everyday Fuji, cool greens
+superia1600 | Grainy and cool, for low light
+fujic200    | Cool, green-leaning, budget
+vista200    | Bright everyday colour
+agfaultra   | Bold, saturated reds and yellows
+classicchrome | Fuji sim: muted, hard shadows
+classicneg  | Fuji sim: teal shadows, punchy
+kchrome64   | Slide: contrasty, rich reds
+e100        | Slide: clean, neutral, crisp
+ekta100vs   | Slide: very saturated
+provia100f  | Slide: true colour, crisp
+astia100f   | Slide: soft, kind to skin
+velvia50    | Slide: vivid greens and blues
+pola669     | Instant: soft, cool, faded
+sx70        | Instant: warm, dreamy pastels
+fp100c      | Instant: cool, clean colour
+metropolis  | Muted, steely, low saturation
+aerochrome  | Infrared: foliage turns red
+trix400     | B&W: classic grain and contrast
+hp5std      | B&W: soft, open shadows
+tmax400     | B&W: fine grain, deep blacks
+delta3200   | B&W: heavy grain, dark and moody
+acros100    | B&W: fine grain, smooth tones
+panf50      | B&W: very fine grain, crisp
+infrared    | B&W infrared: white foliage

@@ -18,11 +18,16 @@
 cs800t   keep_hue=0.8  yellow=0.80  green=0.81  toe_r=18  toe_g=22.5  toe_b=27  toe_p=2.5  mid=18  scan800t=1  floor_r=3  floor_g=1  floor_b=-2  floor_p=3  band_r=3  band_g=-1  band_b=-6  band_at=0.12  green_back=0.5
 # 0.53: Portra 400 was too strong against 78 real scans (skin saturation 43, real 35-40): less in warm colours, some in
 # blues and greens. Better on every held-out split of the photographers.
-portra400  warm=0.80  blue=0.92  leaf=0.90  skin_shift=4  green_sat=0.70  floor_r=6  floor_g=4  floor_b=0  floor_p=4
-portra160  warm=0.78  blue=0.92  leaf=0.88  skin_shift=4  green_sat=0.68  floor_r=6  floor_g=4  floor_b=0  floor_p=4
-colorplus  warm=0.74  blue=0.97  leaf=0.88
-ultramax   warm=0.85
+# 0.93: yellows x0.8 on both Portras (real yellow saturation 28.8 / 26.8, ours 37.7 / 35.4; skin already right). Held-out
+# 400: 0.387 -> 0.367 (picked 14/16), 160: 0.621 -> 0.549 (16/16). Yellow-only, skin kept; a smaller step than the
+# best combined fit (also sat 0.95), as these settings partly came from review.
+portra400  warm=0.80  blue=0.92  leaf=0.90  skin_shift=4  green_sat=0.70  floor_r=6  floor_g=4  floor_b=0  floor_p=4  yellow=0.80  blue_hue=-5
+portra160  warm=0.78  blue=0.92  leaf=0.88  skin_shift=4  green_sat=0.68  floor_r=6  floor_g=4  floor_b=0  floor_p=4  yellow=0.80  blue_hue=-13
+colorplus  warm=0.74  blue=0.97  leaf=0.88  blue_hue=-12
+ultramax   warm=0.85  blue_hue=-6
 # Real Velvia has far stronger blues (saturation 40, ours 32).
+# 0.93 checked: real Velvia scans read cooler in mids and highlights (mid R-G -17 against the average film), but only a
+# grey tint closes it (held-out 15/16; colour-only 9/16): could be slide scanners as much as the film. Not changed.
 velvia50   blue=1.50
 # 0.54: the rest of the Kodak and Fuji looks against real scans; changed where better on nearly all held-out splits.
 fuji400h   warm=0.74  blue=0.90  leaf=0.84  green_hue=26  green_sat=0.65  sat=0.76  warm_sat=1.0  bal_r=32  bal_g=35  bal_b=34  shoulder=0.35  shoulder_from=0.6  floor_r=12  floor_g=14  floor_b=14  floor_p=3  band_g=7  band_b=6
@@ -34,7 +39,7 @@ superia400 warm=0.74  blue=0.95  leaf=0.95  green_hue=2  skin_shift=-3  warm_sat
 # 0.85: the warm-brown floor (21/13/4: black (23,16,7)) turned night skies and dark backgrounds muddy brown (outside
 # review of a reviewer's night set: "a lab scan's night blacks sit near neutral, at most faintly warm"; Portra 400 next
 # to it near-neutral). Same lift, near-neutral and faintly warm: black (20,17,15); the warmth stays in the mids and highlights (the look's own).
-portra800  warm=0.86  blue=0.92  leaf=0.90  skin_shift=4  green_sat=0.74  floor_r=18  floor_g=14  floor_b=12  floor_p=3
+portra800  warm=0.86  blue=0.92  leaf=0.90  skin_shift=4  green_sat=0.74  floor_r=18  floor_g=14  floor_b=12  floor_p=3  blue_hue=-6
 # 0.86 (both Ektachromes, a tester and real scans): blues deeper toward pure blue without red (blue_deep; see
 # assemble.py), E100 also less muted in blue (blue_sat 0.80 -> 0.95). Character match E100 0.19 -> 0.26, 100VS 0.57 -> 0.63.
 ekta100vs  warm=0.87  blue=1.40  leaf=1.15  blue_deep=0.8  deep_from=0.50
@@ -75,7 +80,7 @@ fujic200   green_hue=18  bal_r=-4  bal_g=0  bal_b=3  floor_r=4  floor_g=7  floor
 # 0.59: Fuji Pro 160NS, after three outside reviews ("reads as Pro 160NS now"): soft, low contrast, pastel. Fuji's cool
 # greens (green_hue) but muted to sage (green_sat), all chroma down (sat), skin cooler and less saturated, cool mids, and
 # an airy cool lift so dark fabric is charcoal, not black.
-pro160ns   green_hue=18  green_sat=0.62  sat=0.80  skin_shift=-3  warm_sat=0.88  bal_r=-3  bal_g=0  bal_b=4  floor_r=14  floor_g=16  floor_b=19  floor_p=2.5
+pro160ns   green_hue=18  green_sat=0.62  sat=0.80  skin_shift=-3  warm_sat=0.88  bal_r=-3  bal_g=0  bal_b=4  floor_r=14  floor_g=16  floor_b=19  floor_p=2.5  blue_hue=-14
 # 0.59: Superia 1600: Fuji greens (green_hue 8; foliage 123 -> 129), and a little blue out of its already lifted cyan
 # shadows (floor_b -4): navy fabric read purple (outside review); now a green-cyan toe, Superia 1600's character.
 # 0.72 (outside review of camera frames: 1600 "higher contrast, yellower greens and more crushed shadows than the 400 ...
@@ -107,4 +112,69 @@ superia1600   green_hue=8  slide=-0.18  sat=0.83  floor_r=6  floor_g=6  floor_b=
 # is punchy but holds more shadow detail): a gentler slide curve (0.20 -> 0.08), a small even floor (9, as a scan keeps)
 # and sky blue x0.80. Grey 31 -> 24 (was 15), 63 -> 46 (39); mid-grey and white unchanged. A milder step (0.13, floor 5,
 # blue 0.88) was hard to see at full size.
-e100   slide=0.08  slide_pivot=0.48  toe_r=4  toe_g=3  toe_b=0  toe_p=3  warm_sat=0.78  blue_sat=0.95  floor_r=9  floor_g=9  floor_b=9  floor_p=4  red_pure=1.08  white_roll=0.7  blue_deep=0.55
+# 0.93: Kodak E-4000 curves show neutral-to-slightly-magenta shadows; ours had a blue black (9, 9, 12). toe_b 0 -> 3:
+# (9, 9, 10), mids and highlights unchanged (a small step on a reviewed look).
+e100   slide=0.08  slide_pivot=0.48  toe_r=4  toe_g=3  toe_b=3  toe_p=3  warm_sat=0.78  blue_sat=0.95  floor_r=9  floor_g=9  floor_b=9  floor_p=4  red_pure=1.08  white_roll=0.7  blue_deep=0.55
+# 0.93, the big reference-scan run (2026-12-04): changed where held-out splits of the photographers were won, or where
+# the maker's datasheet curve showed a clear miss (tone, which the scan check does not measure).
+# Vision3 250D (38 scans, 12 photographers; better in 14/16): real 250D is a flat, low-saturation negative (sat 17, ours 25).
+# Second step after an outside review of the 0.93 sheets ("Vista ... now looks more muted than Vision 250D, which is the
+# wrong order"): real 250D is the least saturated of the two (sat 15, real Vista 23), so 250D went further down rather than
+# Vista back up; 12/16 splits preferred going further. Sat 22 -> 19 (real 17).
+vision250d   warm=0.70  blue=0.80  leaf=0.75
+# Reala 100 (44 scans, 17 photographers; 13/16): real Reala keeps skin and reds calm (skin sat 31, ours 38).
+# violet_keep (outside review: "Reala's fourth layer was famous for accurate colour under difficult artificial light"): its
+# table, 0.92 included, turned violet stage light toward magenta (camera hue 289 -> 311); half of that turned back.
+reala100   warm=0.70  violet_keep=0.5
+# Agfa Vista 200 (59 scans, 21 photographers; 16/16): ours was far too saturated (sat 34, real 21; greens 46, real 24).
+# warm 0.60 -> 0.70 after the outside review (tungsten orange "dull brick ... restore about half"): within noise on the
+# scans (held-out 0.397 -> 0.388; half the saturation back scored 0.398 against 0.321), reds 37 -> ~40 (real 38-41).
+vista200   warm=0.70  blue=0.70  leaf=0.35  blue_hue=-5
+# Agfa Ultra 100 (0.93, new; 58 scans, 21 photographers): Velvia 50's source and its blue, then warmer, purer reds
+# (real: red/skin saturation 59, yellows 46; Velvia's were 44 / 35). Held-out 0.433 -> 0.395, better in 15/16 (13/16
+# picked this). Its mid-tones sit redder than the scans (R-G 17 vs -2), but Velvia's do too (+18 over its own scans):
+# turning skin towards yellow fixed that number and fitted worse on everything else.
+agfaultra   blue=1.50  warm_sat=1.4  red_pure=1.3
+# Provia 100F (42 scans, 19 photographers) checked: real scans have cool highlights (high B-G +14 against the average
+# film), but only a grey tint closes it (held-out 15/16; colour-only 8/16): not changed (greys stay neutral).
+# Kodak 2383 print (Kodak H-1-2383 sensitometric curves): its black is density ~4.1 in all three layers, deep and
+# neutral; ours was lifted and teal (17, 26, 26). Now about (10, 10, 10); mids and highlights unchanged.
+k2383   toe_r=7  toe_g=16  toe_b=16  toe_p=2.5
+# Kodachrome 64 (Kodak E-55 curves): the contrastiest of the slide films (mid gamma ~1.6, ~1.2 on a screen); ours was
+# 1.07 with lifted shadows. A slide curve: 1.20, grey 48 -> 31 (was 37), white unchanged.
+kchrome64   slide=0.20  slide_pivot=0.55
+# Delta 3200 (76 B&W scans, 29 photographers; bwcharac.py, the first B&W tone check): real Delta's upper tones sit well
+# below other films' (95th percentile -15, 99th -5); ours sat above. The Tri-X/HP5 roll-off (0.5): -8 / -1, mids and blacks
+# unchanged.
+delta3200   shoulder=0.5
+# Lomo Metropolis (71 scans, 20 photographers; held-out 16/16, every split the strongest step): the real film is far more
+# muted (sat 11, ours 20; greens 22, ours 32) and its blues lean cyan (HSV 193, ours 221). Now sat 13, greens 27, blues 206.
+metropolis   warm=0.55  leaf=0.40  blue=0.70  blue_hue=-25
+# Fuji FP-100C (63 scans of prints, 26 photographers; held-out 16/16, 0.65 -> 0.43): the real film is cool and clean; ours
+# (from a community HaldCLUT) was warm-red (mid R-G +19, real 0), reds oversaturated (43, real 29), foliage yellow-green.
+# Less warm/leaf saturation, foliage towards cyan, a small cool balance (mid grey 124,120,120 -> 118,120,123; a full fix,
+# bal_r=-14, scored better but turned greys clearly cyan-blue). Now mid R-G +7, reds 30.
+# warm 0.65 -> 0.80 after the outside review (yellow "khaki ... looks dirty"): yellows were under the real film (29, real
+# 34); now 34. Still 16/16 against 0.92 (all-data 0.416 -> 0.431).
+fp100c   bal_r=-5  bal_b=3  green_hue=15  warm=0.8  leaf=0.8
+# Fuji Acros 100 (63 scans, ~31 photographers; bwcharac.py): real Acros has open lower mids (25th percentile +11 over the
+# average B&W film, mid +13); ours (from a community HaldCLUT) was the darkest B&W look (mid -17, highlights -17 under the
+# average look). Neutral lift of the lower mids and a little of the upper: mid grey 113 -> 145, black and white unchanged.
+# Tone match r=+0.14 -> +0.89; the mid stays a little under the real film (+6 against +13), the safer side.
+# Outside review of 0.93 full frames ("pull the black point back down slightly but keep the midtone lift"): a small
+# toe, 1 (it runs before the lift, so small numbers count). Deep blacks (% under 16) -3.2 -> -2.4 against the average
+# look (real Acros -1.9), contrast -6.1 -> -4.9 (real -4.3), tone match 0.88; toe 2-3 went deeper than real Acros.
+acros100   band_r=30  band_g=30  band_b=30  band_at=0.4  mid=-12  toe_r=1  toe_g=1  toe_b=1  toe_p=3
+# Fujifilm Classic Chrome (0.93; 79 camera JPEGs from 33 photographers): its skies and water sit towards cyan
+# (blue hue 205, ours 217) and a little richer (28 vs 24). Held-out 0.502 -> 0.415, better in 16/16; blues land on
+# 207 / 28. The rest (muted colour, warm cast) within noise.
+classicchrome   blue_hue=-20  blue_sat=1.1
+# 0.93 film skies: lab-scanned colour negatives put skies ~10 deg nearer cyan than the camera's JPEG (real HSV hue 200-208,
+# ours 212-218); slide films are the control (real 213-217, ours within 4), so it's the film, not the scenes. Full turn to
+# the measured sky where held-out agrees (Portra 160 16/16, Ektar 16/16, 50D 16/16, ColorPlus 15/16, Pro 160NS 15/16), half
+# a turn where it's neutral but the all-scan score improves (Portra 800, UltraMax, Portra 400, Vista). Not 250D (3/16),
+# 800T/500T (night scans), Kodachrome (scan casts). Lines without other tweaks:
+# Ektar blue_hue_hi=0.2 (outside review: deepest skies "toward turquoise"): turn eases off above Lab chroma 20, so very
+# deep skies (church frame: HSV 199 at sat 0.99) stay blue (204 / 0.82); ordinary skies and held-out score unchanged.
+ektar100    blue_hue=-10  blue_hue_hi=0.2
+cs50d       blue_hue=-9

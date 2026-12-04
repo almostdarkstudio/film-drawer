@@ -1,41 +1,42 @@
-portra400|P40|Portra 400|35|0|Kodak negative;Kodak|0|5500:65:60|100|0
-portra160|P16|Portra 160|20|0|Kodak negative;Kodak|0|5500:65:60|0|0
-portra800|P80|Portra 800|60|0|Kodak negative;Kodak|0|5500:65:60|0|0
-gold200|G20|Gold 200|35|0|Kodak negative;Kodak|0|5500:65|50|0
-ultramax|UMX|UltraMax 400|45|0|Kodak negative;Kodak|0|5500:65|100|0
-colorplus|CP2|ColorPlus 200|40|0|Kodak negative;Kodak|0|5500:65|0|0
-ektar100|EKT|Ektar 100|15|0|Kodak negative;Kodak|0|5500:65|0|0
-almostdark|ALD|Almost Dark|55|25|Cinema;Cine|0|3200:65:0:5500|0|115
-vision500t|V5T|Vision3 500T|35|0|Cinema;Cine|0|3200:65|0|0
-vision250d|V25|Vision3 250D|30|0|Cinema;Cine|0|5500:65|0|0
-cs800t|C8T|CineStill 800T|58|45|Cinema;Cine|-1|3200:65|100|0
-cs50d|C5D|CineStill 50D|20|40|Cinema;Cine|-2|5500:65|0|0
-k2383|K23|Kodak 2383 Print|30|0|Cinema;Cine|0|0|0|0
-eterna|ETR|Fujifilm Eterna|30|0|Cinema;Cine|0|0|0|0
-fuji400h|F4H|Fuji 400H|45|0|Fuji & Agfa negative;Fuji|0|5500:65:60|80|0
-pro160ns|16N|Fuji Pro 160NS|20|0|Fuji & Agfa negative;Fuji|0|5500:65|0|0
-reala100|R10|Reala 100|25|0|Fuji & Agfa negative;Fuji|0|5500:65|0|0
-superia400|S40|Superia 400|55|0|Fuji & Agfa negative;Fuji|0|5500:65:30|0|0
-superia1600|S16|Superia 1600|100|0|Fuji & Agfa negative;Fuji|0|5500:65:30|60|120
-fujic200|C20|Fujicolor C200|35|0|Fuji & Agfa negative;Fuji|0|5500:65|0|0
-vista200|AGV|Agfa Vista 200|35|0|Fuji & Agfa negative;Fuji|0|5500:65|0|0
-classicchrome|CCH|Classic Chrome|20|0|Fuji simulations;Sims|0|0|0|0
-classicneg|CNG|Classic Negative|30|0|Fuji simulations;Sims|0|0|0|0
-kchrome64|K64|Kodachrome 64|20|0|Slide;Slide|0|5500:15|0|0
-e100|E10|Ektachrome E100|15|0|Slide;Slide|0|5500:15|0|0
-ekta100vs|EVS|Ektachrome 100VS|20|0|Slide;Slide|0|5500:15|0|0
-provia100f|PRV|Provia 100F|20|0|Slide;Slide|0|5500:15|0|0
-astia100f|AST|Astia 100F|20|0|Slide;Slide|0|5500:15|0|0
-velvia50|V50|Velvia 50|15|0|Slide;Slide|0|5500:15|0|0
-pola669|669|Polaroid 669|35|0|Instant;Instant|0|5500:15|0|0
-sx70|SX7|Polaroid SX-70|35|0|Instant;Instant|0|5500:15|0|0
-fp100c|FPC|Fuji FP-100C|30|0|Instant;Instant|0|5500:15|0|0
-metropolis|MTR|Lomo Metropolis|45|0|Specialty;Special|0|0|0|0
-aerochrome|AER|Aerochrome|35|50|Specialty;Special|0|0|0|0
-trix400|TRX|Tri-X 400|45|0|Black & white;B&W|0|0|0|0
-hp5std|HPS|Ilford HP5|52|0|Black & white;B&W|0|0|0|0
-tmax400|TMX|T-Max 400|30|0|Black & white;B&W|0|0|0|0
-delta3200|D32|Delta 3200|85|0|Black & white;B&W|0|0|100|0
-acros100|ACR|Acros 100|25|0|Black & white;B&W|0|0|0|0
-panf50|PF5|Pan F Plus 50|10|0|Black & white;B&W|0|0|0|0
-infrared|INF|Infrared|35|50|Black & white;B&W|0|0|0|0
+portra400|P40|Portra 400|35|0|Kodak negative;Kodak|0|5500:65:60|100|0|Warm skin, soft contrast
+portra160|P16|Portra 160|20|0|Kodak negative;Kodak|0|5500:65:60|0|0|Gentle, natural skin, fine grain
+portra800|P80|Portra 800|60|0|Kodak negative;Kodak|0|5500:65:60|0|0|Warm and rich, for low light
+gold200|G20|Gold 200|35|0|Kodak negative;Kodak|0|5500:65|50|0|Golden, warm, nostalgic
+ultramax|UMX|UltraMax 400|45|0|Kodak negative;Kodak|0|5500:65|100|0|Punchy, warm everyday film
+colorplus|CP2|ColorPlus 200|40|0|Kodak negative;Kodak|0|5500:65|0|0|Warm, a little muted
+ektar100|EKT|Ektar 100|15|0|Kodak negative;Kodak|0|5500:65|0|0|Vivid colour, very fine grain
+almostdark|ALD|Almost Dark|55|25|Cinema;Cine|0|3200:65:0:5500|0|115|Our night grade, cinema warmth
+vision500t|V5T|Vision3 500T|48|0|Cinema;Cine|0|3200:65|50|0|Tungsten cinema film
+vision250d|V25|Vision3 250D|30|0|Cinema;Cine|0|5500:65|0|0|Daylight cinema, soft and neutral
+cs800t|C8T|CineStill 800T|58|45|Cinema;Cine|-1|3200:65|100|0|Tungsten, red glow round lights
+cs50d|C5D|CineStill 50D|20|40|Cinema;Cine|-2|5500:65|0|0|Clean daylight cinema, glow
+k2383|K23|Kodak 2383 Print|30|0|Cinema;Cine|0|0|0|0|Cinema print: contrast, deep black
+eterna|ETR|Fujifilm Eterna|30|0|Cinema;Cine|0|0|0|0|Soft, low-contrast cinema film
+fuji400h|F4H|Fuji 400H|45|0|Fuji & Agfa negative;Fuji|0|5500:65:60|80|0|Airy pastels, minty greens
+pro160ns|16N|Fuji Pro 160NS|20|0|Fuji & Agfa negative;Fuji|0|5500:65|0|0|Soft and neutral, cool greens
+reala100|R10|Reala 100|25|0|Fuji & Agfa negative;Fuji|0|5500:65|0|0|Natural, true-to-life colour
+superia400|S40|Superia 400|55|0|Fuji & Agfa negative;Fuji|0|5500:65:30|0|0|Everyday Fuji, cool greens
+superia1600|S16|Superia 1600|100|0|Fuji & Agfa negative;Fuji|0|5500:65:30|60|120|Grainy and cool, for low light
+fujic200|C20|Fujicolor C200|42|0|Fuji & Agfa negative;Fuji|0|5500:65|0|0|Cool, green-leaning, budget
+vista200|AGV|Agfa Vista 200|40|0|Fuji & Agfa negative;Fuji|0|5500:65|0|0|Bright everyday colour
+agfaultra|AGU|Agfa Ultra 100|25|0|Fuji & Agfa negative;Fuji|0|5500:65|0|0|Bold, saturated reds and yellows
+classicchrome|CCH|Classic Chrome|20|0|Fuji simulations;Sims|0|0|0|0|Fuji sim: muted, hard shadows
+classicneg|CNG|Classic Negative|30|0|Fuji simulations;Sims|0|0|0|0|Fuji sim: teal shadows, punchy
+kchrome64|K64|Kodachrome 64|20|0|Slide;Slide|0|5500:15|0|0|Slide: contrasty, rich reds
+e100|E10|Ektachrome E100|15|0|Slide;Slide|0|5500:15|0|0|Slide: clean, neutral, crisp
+ekta100vs|EVS|Ektachrome 100VS|20|0|Slide;Slide|0|5500:15|0|0|Slide: very saturated
+provia100f|PRV|Provia 100F|20|0|Slide;Slide|0|5500:15|0|0|Slide: true colour, crisp
+astia100f|AST|Astia 100F|20|0|Slide;Slide|0|5500:15|0|0|Slide: soft, kind to skin
+velvia50|V50|Velvia 50|15|0|Slide;Slide|0|5500:15|0|0|Slide: vivid greens and blues
+pola669|669|Polaroid 669|35|0|Instant;Instant|0|5500:15|0|0|Instant: soft, cool, faded
+sx70|SX7|Polaroid SX-70|35|0|Instant;Instant|0|5500:15|0|0|Instant: warm, dreamy pastels
+fp100c|FPC|Fuji FP-100C|26|0|Instant;Instant|0|5500:15|0|0|Instant: cool, clean colour
+metropolis|MTR|Lomo Metropolis|38|0|Specialty;Special|0|0|0|0|Muted, steely, low saturation
+aerochrome|AER|Aerochrome|35|50|Specialty;Special|0|0|0|0|Infrared: foliage turns red
+trix400|TRX|Tri-X 400|45|0|Black & white;B&W|0|0|0|0|B&W: classic grain and contrast
+hp5std|HPS|Ilford HP5|70|0|Black & white;B&W|0|0|50|0|B&W: soft, open shadows
+tmax400|TMX|T-Max 400|25|0|Black & white;B&W|0|0|0|0|B&W: fine grain, deep blacks
+delta3200|D32|Delta 3200|85|0|Black & white;B&W|0|0|100|0|B&W: heavy grain, dark and moody
+acros100|ACR|Acros 100|21|0|Black & white;B&W|0|0|0|0|B&W: fine grain, smooth tones
+panf50|PF5|Pan F Plus 50|10|0|Black & white;B&W|0|0|0|0|B&W: very fine grain, crisp
+infrared|INF|Infrared|35|50|Black & white;B&W|0|0|0|0|B&W infrared: white foliage

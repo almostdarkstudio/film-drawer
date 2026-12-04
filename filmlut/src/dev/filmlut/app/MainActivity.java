@@ -2197,6 +2197,12 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
         cardGroup.setText("‹  " + lk.group + "  ›");
         android.text.SpannableStringBuilder name = new android.text.SpannableStringBuilder(lk.name);
         name.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, name.length(), 0);
+        if (lk.helper.length() > 0) {                     // 0.93: one line of character, under the name
+            int h = name.length();
+            name.append("\n" + lk.helper);
+            name.setSpan(new android.text.style.ForegroundColorSpan(0xFFD8D8D8), h, name.length(), 0);
+            name.setSpan(new android.text.style.RelativeSizeSpan(0.75f), h, name.length(), 0);
+        }
         int at = name.length();
         name.append("\n" + pos[0] + " of " + pos[1]);
         name.setSpan(new android.text.style.ForegroundColorSpan(0xFFB0B0B0), at, name.length(), 0);

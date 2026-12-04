@@ -1408,3 +1408,63 @@ Almost Dark, Tri-X and Aerochrome bloom, glow 25-100, Formats, 1.2x crop, strips
   still works. Help moved off OK: MENU > Controls > What buttons do, and the automatic help on the first starts.
 - Browsing photos is unchanged (looks there are for converting, and 0.86 already keeps the wheel off them with ISO).
 - Pixels unchanged (Java only).
+
+## 0.93: more looks against real scans and the makers' datasheets; Agfa Ultra 100; a line of character on the look card
+- Reference scans (openly licensed, Flickr-hosted via Openverse, private; `luts/proto-scans/stockdl6.py`) topped up or
+  fetched for 30 stocks, each folder sorted by eye (`refsheet.py` sheets; `skip.txt`, `_sorted.txt`, `_sortnotes.md`):
+  digital fakes, presets, other films, wrong process, pre-2018 "E100" (old Ektachrome), double exposures, borders out.
+- Checks: `charac.py` (colour, each film against the average film), the new `bwcharac.py` (black and white tone: black,
+  percentiles, contrast, local contrast, deep black, paper white), `nightcharac.py` (night scans only; too few so far),
+  `tune5.py` (held-out check of tweaks.txt lines, optionally from another look's base: `<ref>@<base>`). Print and slide
+  film tone against Kodak/Fuji datasheet curves (2383; E100, E100VS, Kodachrome 64, Velvia 50, Provia 100F, Astia 100F),
+  digitised from the PDFs' plots. Every change below went through outside review of 100% crops where it could be seen.
+- Colour (tweaks.txt; aerochrome.py): Portra 400 and 160's yellows calmer (x0.8 on yellows only: real 28.8 / 26.8, ours
+  37.7 / 35.4 -> 34.1 / 32.7; skin, greens and greys unchanged; held-out picked 14/16 and 16/16); Vision3 250D, Reala 100, Agfa Vista 200 and Lomo Metropolis less saturated
+  (Metropolis' blues toward cyan; Vista's warm reds partly restored after review, 250D taken lower to keep it calmer than
+  Vista, as the real films are); Kodak 2383 a deep neutral black (was lifted, teal); Kodachrome 64 more contrast (1.07 ->
+  1.20) and deeper shadows; E100's black neutral (9, 9, 12 -> 9, 9, 10); Delta 3200's highlights duller (a roll-off);
+  FP-100C cooler and cleaner with its yellows kept (khaki in the first pass); Classic Chrome's skies and water toward
+  cyan (blue hue 217 -> 207, real 205; 79 camera JPEGs, 33 photographers, held-out 16/16); Reala's violets back toward
+  the camera's hue (`violet_keep`: 311 -> 300); Acros lighter in the lower and middle tones with a slightly deeper black
+  (mid grey 113 -> 145; tone match to real Acros 0.14 -> 0.88); Aerochrome's foliage now leans magenta-pink over red
+  (real 1.30 : 1, ours 0.33 in 0.92; 34 scans, 10 photographers, Ektachrome Infrared E-4 frames left out). Greys stay
+  neutral in all of them (the rule: a tint that only fixes a film's average colour is not taken, as scanners tint too).
+- Saturated light (`edge_light`, every colour look except Infrared and Aerochrome): most looks darken saturated blue to
+  magenta, which squeezed LED stage and club light (camera saturation ~0.9) into a flat dark band. Half of the darkening is
+  given back, measured as true luminance in linear light, ramping in over HSV saturation 0.30-0.60, hues 220-310 with
+  30-degree edges. On continuous hue x saturation sweeps lightness now only falls with saturation (no ridges; a first,
+  brightest-channel version lifted violets past their neighbours, and a luma version left a hot-pink bump at hue ~300) and
+  Vista's dark blues no longer collapse to one navy. Daylight scan scores move under 0.006.
+- Grain: black and white by the real/ours ratio across looks plus Kodak/Fuji RMS granularity and 100% crops: HP5 52 -> 70
+  (light tones 50), T-Max 30 -> 25, Acros 25 -> 21. Vision3 500T 35 -> 48 (light tones 50): CineStill 800T is the same
+  emulsion rated 2/3 stop faster, and 500T was 0.58x our 800T (now 0.82x). Small steps where colour scans could be
+  measured: Fujicolor C200 35 -> 42, Vista 35 -> 40, FP-100C 30 -> 26, Metropolis 45 -> 38. Most colour stocks had too
+  few large scans to measure grain on; their grain stays as reviewed in 0.70.
+- New look: Agfa Ultra 100 (Fuji & Agfa negative; 58 scans, 21 photographers): no film we had was near it (nearest 1.60
+  against a median of 0.80 between existing films). Built on Velvia 50's curve, then warmer, purer reds (held-out 0.433 ->
+  0.395, 15/16). Not added: Konica Centuria (0.63 from Ektar), Pro 800Z (0.95 from Portra 800), Plus-X (needs its
+  datasheet), Portra 400VC, Portra 160NC, Natura 1600, Neopan 1600.
+- Film skies: lab-scanned colour negatives put skies ~10 degrees nearer cyan than the camera's JPEG (real HSV hue
+  200-208, ours 212-218, camera 219), while slide films match the camera (real 213-217, ours within 4): the control that
+  rules out scene mix. `blue_hue` toward each film's measured sky: full turns where held-out agrees (Portra 160 -13,
+  Ektar -10, CineStill 50D -9, ColorPlus -12, Pro 160NS -14; 15-16/16), half turns where held-out is neutral and the
+  all-scan score improves (Portra 800 -6, UltraMax -6, Portra 400 -5, Vista -5). Not 250D (3/16), 800T/500T (night
+  scans), Kodachrome (scan casts). Greys and smoothness unchanged; checked on the test set's skies (no lavender, no teal).
+  Outside review: Portra and 50D spot on, Ektar's deepest skies "toward turquoise". Measured: Ektar's skies overall
+  still sit slightly bluer than its scans, but on a very deep sky a turn toward cyan at fixed Lab chroma lifts saturation
+  fast (church frame: HSV 199 at saturation 0.99; real Ektar's deepest skies 206). New `blue_hue_hi`: full turn up to
+  Lab chroma 20, easing to that share by 40. Ektar 0.2: that sky 204 / 0.82, ordinary skies and held-out score unchanged,
+  no hue folds, no greenish seams on blue-to-white ramps, no saturated blues pushed under hue 195.
+- Headline stocks re-checked on the current builds: Ektar, Superia 400, Fuji 400H and CineStill 800T dialled in (no
+  candidate beats them held-out). Gold 200 reads far more saturated than its scans, but most of that is its warm cast,
+  which labs neutralise (not chased). Skies: most looks sit ~10 degrees nearer ultramarine than real scans (Gold and 400H
+  do not): see film skies above.
+- Checked and kept: Provia, Velvia (cooler in scans, but only a grey tint closes it), Ektachrome E100VS, Astia, Superia
+  1600, Vision3 500T's colour (its scans are mostly night: scene, not film), Eterna (13 frames from 3 photographers; its
+  contrast is the lowest of the cinema looks, as it should be), Infrared, Tri-X, Pan F.
+- Look card: one line of character under the look's name while choosing (`luts/helpers.txt`, looks.txt field 11;
+  `Looks.helper`), e.g. "Warm skin, soft contrast".
+- Engine unchanged (native code identical to 0.92). Regression pass (all 42 looks x the 54-frame test set at 1/8): no
+  failed or blank conversions; looks whose LUT and settings are unchanged convert byte-identically to 0.92; no look's
+  grey tint grew or tone reversed. Grid-step flags on Classic Chrome and Metropolis were encoded-red near 0 (perceptual
+  stretch as 0.92 for Classic Chrome; Metropolis within the range of shipping looks; no ridges on sweeps).

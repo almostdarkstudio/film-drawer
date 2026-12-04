@@ -48,7 +48,13 @@ def aerochrome(r, g, b):
     u = np.clip(ir - 0.75, 0, 0.55)
     ir = np.where(ir > 0.75, 0.75 + u - u * u * (0.55 - 0.25) / (0.55 * 0.55), ir)
     # Visible red -> green, a little less on saturated warm colours, so red foliage leans orange-red, not yellow.
-    out = np.stack([ir, (r * 0.90 + 0.02) * (1.0 - 0.25 * warm), g * 0.92 + 0.03 + 0.28 * sky * b], -1)
+    # 0.93 (28 real Aerochrome scans, 8 photographers, against the user's greenery photos): real foliage splits about
+    # evenly between magenta-pink and red (10.7 : 9.0 of the frame); ours went mostly red (13.6 : 37.3). A little of the
+    # leaves' visible green into blue: 24.6 : 21.4, pink saturation 51.5 -> 52.5 (kept soft, as reviewed).
+    # Second step (58 scans sorted, 34 kept from 10 photographers, leaving out 6 Ektachrome Infrared E-4 frames, an older
+    # emulsion that renders violet): real magenta : red 1.30; ours 0.82 on all 36 of the user's greenery photos. 0.10 -> 0.18:
+    # 1.30, pink saturation 58 -> 60 (real 61), violet unchanged. The 6 new true-Aerochrome frames lean further (2.22).
+    out = np.stack([ir, (r * 0.90 + 0.02) * (1.0 - 0.25 * warm), g * 0.92 + 0.03 + 0.28 * sky * b + 0.18 * leaf * g], -1)
     # Skin and other non-foliage, non-sky colours: a waxy peach-yellow rather than lemon (review: "teeth and lips look
     # jaundiced"). Of the yellow (red / green average above blue), 35% is lifted into blue and 25% taken off green, so
     # skin leans peach and lips peach-pink, not green-yellow; near-whites barely move. (Half the yellow, the first try, left skin and hair

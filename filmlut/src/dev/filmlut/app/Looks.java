@@ -9,7 +9,7 @@ import java.io.InputStreamReader;
 import java.util.ArrayList;
 import java.util.List;
 
-/** The film looks bundled in assets/luts (looks.txt: id|TAG|Name|grain|halation|group|sharpness|white balance K:lab %:red push %[:daylight K]|grain top|grain size %). */
+/** The film looks bundled in assets/luts (looks.txt: id|TAG|Name|grain|halation|group|sharpness|white balance K:lab %:red push %[:daylight K]|grain top|grain size %|helper). */
 public final class Looks {
     public static final class Look {
         public final String id, tag, name;
@@ -24,6 +24,7 @@ public final class Looks {
         public int grainTop;             // colour grain kept in light tones, 0..100 (fast and pastel stocks; looks.txt field 9)
         public int wbRed;                // % push of the cast put back towards amber (FilmBalance redPush; Portra 100)
         public int wbDay;                // 0.74: tungsten looks in daylight, kelvin (the 85 filter); 0 = none
+        public String helper = "";       // 0.93: one line of character for the look card (looks.txt field 11)
         private byte[] lut;
         private Look original;           // in Favourites: the look in its own group
 
@@ -55,6 +56,7 @@ public final class Looks {
             f.wbDay = wbDay;
             f.grainTop = grainTop;
             f.grainSize = grainSize;
+            f.helper = helper;
             f.original = this;
             return f;
         }
@@ -124,6 +126,7 @@ public final class Looks {
                 if (p.length > 9) {                              // 0.72: grain size %
                     try { lk.grainSize = Math.max(50, Math.min(200, Integer.parseInt(p[9].trim()))); } catch (NumberFormatException e) { lk.grainSize = 0; }
                 }
+                if (p.length > 10) lk.helper = p[10].trim();     // 0.93: character helper
                 all.add(lk);
             }
         }

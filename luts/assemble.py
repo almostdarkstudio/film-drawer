@@ -6,6 +6,7 @@ Sources: looks.txt -> out/ (RawTherapee HaldCLUTs), emulsion-trial.txt -> out-em
 import sys
 from pathlib import Path
 
+import os
 import numpy as np
 
 
@@ -276,7 +277,7 @@ def green_hue(cube, green_hue=0.0):
     return res.astype(np.uint8)
 
 
-def blue_hue(cube, blue_hue=0.0):
+def blue_hue(cube, blue_hue=0.0, hi=1.0):
     """Rotates blues (skies, water: Lab hue ~215-300) by blue_hue degrees, + towards ultramarine/violet, - towards cyan;
     near-greys, cyans and purples stay. 0.86, the Ektachromes: real E100 / 100VS scans put blues 10 / 20 HSV degrees
     further toward blue-violet than the average film; ours only 4 / 5 (a tester: 100VS "looks more like the real
@@ -285,6 +286,11 @@ def blue_hue(cube, blue_hue=0.0):
     lab = _to_lab(c)
     C = np.hypot(lab[..., 1], lab[..., 2]); H = np.degrees(np.arctan2(lab[..., 2], lab[..., 1])) % 360
     w = np.clip((H - 205) / 20, 0, 1) * np.clip((310 - H) / 20, 0, 1) * np.clip(C / 10, 0, 1)
+    if hi != 1.0:   # 0.93 (blue_hue_hi): full turn up to Lab chroma 20 (most skies; test-set p90 ~23), easing to hi of
+        # it by 40. Near the blue primary a turn toward cyan at fixed Lab chroma lifts saturation fast: Ektar's church sky
+        # went to HSV 199 at saturation 0.99, real Ektar's deepest skies sit at 206 (an outside reviewer: "toward
+        # turquoise"). Ektar hi=0.2: that sky 204 / 0.82, ordinary skies unchanged, held-out score unchanged.
+        w = w * (1 - (1 - hi) * np.clip((C - 20) / 20, 0, 1))
     Hn = np.radians(H + blue_hue * w)
     out = _from_lab(np.stack([lab[..., 0], C * np.cos(Hn), C * np.sin(Hn)], -1))
     res = np.where((w > 0)[..., None], np.clip(np.rint(out * 255), 0, 255), cube)
@@ -409,7 +415,7 @@ def apply_tweaks(cube, t):
     if "green_back" in t:
         cube = green_back(cube, t["green_back"])
     if "blue_hue" in t:
-        cube = blue_hue(cube, t["blue_hue"])
+        cube = blue_hue(cube, t["blue_hue"], t.get("blue_hue_hi", 1.0))
     if "blue_deep" in t:   # deep_from: saturation where it starts (100VS 0.50: its own boost lifts haze and water to 0.43)
         cube = blue_deep(cube, t["blue_deep"], t.get("deep_from", 0.42))
     bk = {k: v for k, v in t.items() if k in ("bal_r", "bal_g", "bal_b")}
@@ -433,7 +439,115 @@ def apply_tweaks(cube, t):
         cube = red_pure(cube, t["red_pure"])
     if "white_roll" in t:
         cube = white_roll(cube, t["white_roll"], t.get("white_from", 200), t.get("white_to", 240))
+    if t.get("violet_keep"):
+        cube = violet_keep(cube, t["violet_keep"])
+    if t.get("edge_light"):
+        cube = edge_light(cube, t["edge_light"], t.get("light_from", 0.60), t.get("light_hue_ramp", 20.0),
+                          t.get("light_width"), "y" if t.get("light_y") else "v")
+    if t.get("edge"):
+        cube = edge_roll(cube, t["edge"], t.get("edge_from", 0.70))
     return cube
+
+
+def edge_roll(cube, amount, lo=0.70):
+    """Colours already near the edge of the gamut (input HSV saturation above `lo`) may not gain much more saturation:
+    the gain a look adds there (output minus input saturation) is cut by up to `amount` at full input saturation
+    (smoothstep from `lo`), hue and the brightest channel kept. Without it, stage and club light (LED blue, purple,
+    magenta, camera saturation ~0.9) was pushed to ~0.97 and its shading went flat. Looks that lower saturation there are
+    untouched. 0.93 (outside review of 0.92 sheets: "club and stage frames go to solid, saturated blue or magenta")."""
+    n = cube.shape[0]
+    g = np.linspace(0, 1, n, dtype=np.float32)
+    b_, g_, r_ = np.meshgrid(g, g, g, indexing="ij")
+    i = np.stack([r_, g_, b_], -1)
+    si = (i.max(-1) - i.min(-1)) / np.maximum(i.max(-1), 1e-6)
+    c = cube.astype(np.float32) / 255
+    v = c.max(-1)
+    so = (v - c.min(-1)) / np.maximum(v, 1e-6)
+    u = np.clip((si - lo) / (1 - lo), 0, 1)
+    k = amount * u * u * (3 - 2 * u)
+    st = np.where(so > si, so - k * (so - si), so)
+    f = np.where(so > 1e-6, st / np.maximum(so, 1e-6), 1)[..., None]
+    out = v[..., None] - (v[..., None] - c) * f
+    return np.clip(np.rint(out * 255), 0, 255).astype(np.uint8)
+
+
+def violet_keep(cube, amount):
+    """Blue-violet to magenta inputs (HSV hue ~235-325, saturation over ~0.25) keep more of their own hue: the output hue
+    turns back toward the input's by `amount` (shortest way round), the look's brightness and saturation kept. 0.93,
+    Reala 100 (outside review: "Reala's fourth layer was famous for accurate colour under difficult artificial light"):
+    its table turned violet stage light toward magenta (camera 289 -> 311, 258 -> 275)."""
+    n = cube.shape[0]
+    g = np.linspace(0, 1, n, dtype=np.float32)
+    b_, g_, r_ = np.meshgrid(g, g, g, indexing="ij")
+    hsv_h = lambda r, gg, bb: np.degrees(np.arctan2(np.sqrt(3) * (gg - bb), 2 * r - gg - bb)) % 360
+    hi = hsv_h(r_, g_, b_)
+    vi, si = np.maximum(np.maximum(r_, g_), b_), np.minimum(np.minimum(r_, g_), b_)
+    si = (vi - si) / np.maximum(vi, 1e-6)
+    c = cube.astype(np.float32) / 255
+    ho = hsv_h(c[..., 0], c[..., 1], c[..., 2])
+    w = np.clip((hi - 235) / 15, 0, 1) * np.clip((325 - hi) / 15, 0, 1) * np.clip((si - 0.15) / 0.15, 0, 1)
+    dh = ((hi - ho + 180) % 360) - 180
+    hn = np.radians(ho + amount * w * dh)
+    # rebuild with the same mean and chroma (the hexagonal-plane radius of the output colour)
+    m = c.mean(-1)
+    a_ = c[..., 0] - (c[..., 1] + c[..., 2]) / 2
+    b2 = np.sqrt(3) / 2 * (c[..., 1] - c[..., 2])
+    ch = np.hypot(a_, b2)
+    an, bn = ch * np.cos(hn), ch * np.sin(hn)
+    r = m + 2 / 3 * an
+    gg = m - an / 3 + bn / np.sqrt(3)
+    bb = m - an / 3 - bn / np.sqrt(3)
+    out = np.stack([r, gg, bb], -1)
+    return np.clip(np.rint(out * 255), 0, 255).astype(np.uint8)
+
+
+def edge_light(cube, amount, lo=0.60, hue_ramp=20.0, width=None, target="v"):
+    """Saturated blue to magenta light keeps its brightness: where the input colour is saturated (HSV saturation above `lo`, smoothstep
+    to full at 1) and the look darkens it (output brightest channel below the input's), up to `amount` of the drop is
+    given back, all channels scaled together (hue and saturation kept). Many looks deepen saturated blues and purples;
+    on LED stage and club light (camera saturation ~0.9) that squeezed the light's shading into a dark, flat band
+    (Vista 200: brightness 54 -> 32, its spread 24 -> 13). 0.93 (outside review of 0.92 sheets: "club and stage frames
+    go to solid, saturated blue or magenta")."""
+    n = cube.shape[0]
+    g = np.linspace(0, 1, n, dtype=np.float32)
+    b_, g_, r_ = np.meshgrid(g, g, g, indexing="ij")
+    i = np.stack([r_, g_, b_], -1)
+    vi = i.max(-1)
+    si = (vi - i.min(-1)) / np.maximum(vi, 1e-6)
+    c = cube.astype(np.float32) / 255
+    vo = c.max(-1)
+    u = np.clip((si - lo) / ((1 - lo) if width is None else width), 0, 1)
+    # input hue (HSV degrees): blue to magenta only, 200-330 with 20-degree ramps (tungsten and sodium oranges, reds,
+    # greens untouched: their density is the looks' character, and the review was about blue and magenta light)
+    r, gg, bb = i[..., 0], i[..., 1], i[..., 2]
+    hue = np.degrees(np.arctan2(np.sqrt(3) * (gg - bb), 2 * r - gg - bb)) % 360
+    hw = np.clip((hue - 220 + hue_ramp) / hue_ramp, 0, 1) * np.clip((310 + hue_ramp - hue) / hue_ramp, 0, 1)
+    hw = hw * hw * (3 - 2 * hw)
+    k = amount * u * u * (3 - 2 * u) * hw
+    # 0.93 second review: restore toward the input's LUMINANCE, not its brightest channel. The brightest channel is the
+    # same at every saturation, so giving it back lifted the most saturated colours past their neighbours (lightness
+    # reversals on a hue x saturation sweep, ridges at 280-300); input luminance falls steadily with saturation, as the
+    # camera's does, so the order holds. Scaled all channels together, capped so no channel clips (hue kept).
+    w3 = np.array([0.2126, 0.7152, 0.0722], np.float32)
+    if target == "Y":
+        # 0.93 third check: luma of the encoded values is not lightness. On magenta (high R and B, low G) a luma that
+        # fell with saturation still gave an L* that rose again part-way (Vista 200, V .8: 53 -> 59 -> 44, a hot pink
+        # patch on a continuous sweep). Measure and restore true luminance in linear light instead; scaling the encoded
+        # channels by f scales linear light by about f^2.2.
+        lin = lambda a: np.where(a > 0.04045, ((a + 0.055) / 1.055) ** 2.4, a / 12.92)
+        yi, yo = lin(i) @ w3, lin(c) @ w3
+        yt = np.where(yo < yi, yo + k * (yi - yo), yo)
+        f = np.minimum((yt / np.maximum(yo, 1e-6)) ** (1 / 2.2), 1 / np.maximum(vo, 1e-6))
+        out = c * f[..., None]
+        return np.clip(np.rint(out * 255), 0, 255).astype(np.uint8)
+    yi, yo = i @ w3, c @ w3
+    if target == "y":
+        yt = np.where(yo < yi, yo + k * (yi - yo), yo)
+        f = np.minimum(yt / np.maximum(yo, 1e-6), 1 / np.maximum(vo, 1e-6))
+    else:
+        f = np.where(vo < vi, vo + k * (vi - vo), vo) / np.maximum(vo, 1e-6)
+    out = c * f[..., None]
+    return np.clip(np.rint(out * 255), 0, 255).astype(np.uint8)
 
 
 def white_roll(cube, amount, lo=200.0, hi=240.0):
@@ -525,6 +639,10 @@ def main(luts, dest):
             halation[parts[0]] = max(0, min(100, int(parts[3]))) if len(parts) > 3 else 0
             sharp[parts[0]] = max(-3, min(3, int(parts[4]))) if len(parts) > 4 else 0
     tweaks = read_tweaks(luts / "tweaks.txt")
+    helper = {}   # 0.93: one line of character per look (helpers.txt), field 11 of looks.txt
+    for l in (luts / "helpers.txt").read_text(encoding="utf-8").splitlines():
+        if "|" in l and not l.lstrip().startswith("#"):
+            k, _, v = l.partition("|"); helper[k.strip()] = v.strip().replace("|", "/")
     if dest.exists():
         for f in dest.glob("*"):
             f.unlink()
@@ -555,13 +673,33 @@ def main(luts, dest):
             n = raw[4]
             cube = np.frombuffer(raw[5:], np.uint8).reshape(n, n, n, 3)
             raw = raw[:5] + apply_tweaks(cube, tweaks[lid]).tobytes()
+        if lid not in ("aerochrome", "infrared") and not group[lid].startswith("Black") and not os.environ.get("ASSEMBLE_NO_EDGE"):
+            # 0.93: every colour look keeps the brightness of saturated light (LED stage and club light, ~0.9 saturation
+            # in the camera's JPEG), unless its tweaks set their own edge_light (0 = off). Against real daylight scans
+            # the score moved under 1% (Vista, Velvia, Kodachrome, Portra 400, E100). 0.75 of the drop back (a second review:
+            # "real film generally does not render violets that bright"; the first called it fixed): Vista 124 -> ~145-170.
+            # Third review (continuous hue x saturation sweeps): that version gave back the brightest channel over a narrow
+            # 0.85-1.0 ramp, which lifted the most saturated violets past their neighbours (lightness reversals in 2-9% of
+            # steps, ridges at 280-300), and Vista's dark blues (V 0.55, hue 220-260) crushed into one navy (10% of steps
+            # flat). Now luminance, 35% of the drop, ramping in over saturation 0.30-0.60, hue edges 30 degrees: reversals
+            # 0-2.5%, flat steps ~1%, stage light the same (Vista luminance 37/24/36 on the three stage frames); daylight
+            # scans: Vista 0.350 -> 0.356, Velvia 0.392 -> 0.394, the rest unchanged or better.
+            # Fourth check (continuous sweep pictures): that luminance was luma of the encoded values, and on magenta L*
+            # still rose part-way up the saturation ramp (Vista 7 L*, Provia 7, Velvia 4; a hot pink patch). Now true
+            # luminance in linear light ("Y"), 50% of the drop: rises gone (no more than without the roll-off), stage
+            # light kept (high-saturation L*: Vista 29.6 vs 29.7, Velvia 32.0 vs 33.1, camera 35.2).
+            t = tweaks.get(lid, {})
+            if "edge_light" not in t:
+                n = raw[4]
+                cube = np.frombuffer(raw[5:], np.uint8).reshape(n, n, n, 3)
+                raw = raw[:5] + edge_light(cube, 0.5, 0.30, 30.0, 0.30, "Y").tobytes()
         if lid == "almostdark":
             # 0.73: its grade comes after the tweaks (the floor), as the shipped asset was made
             n = raw[4]
             raw = raw[:5] + almostdark_grade(np.frombuffer(raw[5:], np.uint8).reshape(n, n, n, 3)).tobytes()
         (dest / f"{lid}.lut").write_bytes(raw)
         # looks.txt: id|TAG|Name|grain|halation|group|sharpness (camera sharpness -3..3 while shooting)|white balance K (0: camera)
-        lines.append(f"{lid}|{tag}|{name}|{grain[lid]}|{halation[lid]}|{group[lid]}|{sharp[lid]}|{wb[lid]}|{gtop[lid]}|{gsize[lid]}")
+        lines.append(f"{lid}|{tag}|{name}|{grain[lid]}|{halation[lid]}|{group[lid]}|{sharp[lid]}|{wb[lid]}|{gtop[lid]}|{gsize[lid]}|{helper.get(lid, '')}")
         used.add(kind)
         if kind == "ep":
             ep_names.append(name)

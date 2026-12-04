@@ -57,7 +57,10 @@ colorplus   40  wb=5500:65
 ektar100    15  wb=5500:65
 ## Cinema | Cine
 almostdark  55  100  25  wb=3200:65:0:5500  gsize=115
-vision500t  35  wb=3200:65
+# 0.93 500T 48 (was 35), light-tone grain 50: CineStill 800T is this same emulsion rated 2/3 stop faster, so 500T should be
+# a little finer than our 800T, not 0.58x it (flat grey: 0.97 vs 800T 1.68, under Portra 800 and level with C200). Now
+# 0.82x 800T in darks, mids and light tones alike. Its own scans were too small to measure grain on (3 usable).
+vision500t  48  wb=3200:65  gtop=50
 vision250d  30  wb=5500:65
 cs800t      58   100  45   -1  wb=3200:65  gtop=100
 # 0.85: 50D halation 50 -> 40. Outside review: 50D glowed more than 800T (measured: the same light added as 800T at 45);
@@ -71,8 +74,11 @@ pro160ns    20  wb=5500:65
 reala100    25  wb=5500:65
 superia400  55   70  wb=5500:65:30
 superia1600 100  wb=5500:65:30  gtop=60  gsize=120
-fujic200    35  wb=5500:65
-vista200    35  wb=5500:65
+# 0.93 C200 42 (was 35): lightest of all looks against its real scans (real/ours 6.2, typical ~2.2; 10 scans). Modest step.
+fujic200    42  wb=5500:65
+# 0.93 Vista 40 (was 35): light against its scans (real/ours 2.8, typical ~2.2; 10 scans). Modest step.
+vista200    40  wb=5500:65
+agfaultra   25  wb=5500:65
 ## Fuji simulations | Sims
 classicchrome 20
 classicneg  30
@@ -86,15 +92,21 @@ velvia50    15  wb=5500:15
 ## Instant | Instant
 pola669     35   75  wb=5500:15
 sx70        35  wb=5500:15
-fp100c      30  wb=5500:15
+# 0.93 FP-100C 26 (was 30): heavy against its scans (real/ours 1.2, typical ~2.2; 15 scans). Modest step.
+fp100c      26  wb=5500:15
 ## Specialty | Special
-metropolis  45   85
+# 0.93 Metropolis 38 (was 45): heavy against its scans (real/ours 1.2, typical ~2.2; 29 scans). Modest step.
+metropolis  38   85
 aerochrome  35   100  50
 ## Black & white | B&W
 trix400     45
-hp5std      52
-tmax400     30
+# 0.93 HP5 70 (was 52), gtop 50: real HP5 scans are at least ~1.3x Tri-X's grain (flat-grey added grain was 1.15x, now 1.54x);
+# outside review of 100% sky crops: "at 52 ... closer to a 100-200 stock; at 70 ... looks like HP5 at box speed".
+hp5std      70  gtop=50
+# 0.93 T-Max 25 (was 30): datasheet RMS granularity 10 vs Tri-X 17 (0.59x); flat-grey added grain was 0.68x Tri-X, now 0.58x.
+tmax400     25
 delta3200   85  gtop=100
-acros100    25
+# 0.93 Acros 21 (was 25): datasheet RMS 7 vs Tri-X 17 (0.41x); flat grey was 0.58x Tri-X, now 0.50x (a modest step).
+acros100    21
 panf50      10
 infrared    35   100  50
