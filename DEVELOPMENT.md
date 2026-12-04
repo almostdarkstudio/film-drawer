@@ -1506,3 +1506,9 @@ lights unearths that it's just an effect").
   warms a pale surface next to a bright sign (a soft rim on a white canopy panel). Lower the strength if that reads orange.
 - Also seen (0.92, same file code): the first conversion into a new day folder read its own file back as 0 bytes and
   skipped the large built-in preview ("preview skipped" in LOG.TXT); the photo itself was complete. Not changed here.
+
+## 0.95: new icon: film rolls in a drawer
+
+The icon is now four film rolls standing in an open drawer, the coral one lifted as if being picked (the user chose it from
+four concepts, then from four refinements). `icon/make-icon.py` draws it on a 240 grid at 4x and saves the 96x96 launcher
+icon and the 240x240 `docs/icon.png`. Photos and looks are unchanged from 0.94 (same native code and LUTs).

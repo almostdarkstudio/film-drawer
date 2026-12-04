@@ -1,73 +1,81 @@
-"""Draws the Film Drawer icon (a street lamp at night inside a film frame). Part of Film Drawer (MIT licence).
+"""Draws the Film Drawer icon (film rolls standing in an open drawer, one lifted). Part of Film Drawer (MIT licence).
 
 Usage: python -I make-icon.py <launcher 96x96 png> [<large 240x240 png>]
 """
 import sys
 
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFilter
 
-N, K = 96, 8                 # 96x96 (as Sony's own launcher icons), drawn at 8x
+N, K = 240, 4                # laid out on a 240 grid, drawn at 4x; the launcher is 96x96 (as Sony's own icons)
 Z = N * K
 yy, xx = np.mgrid[:Z, :Z] / K
 
+TEAL, AMBER, CORAL, CREAM = (64, 176, 166), (240, 168, 64), (224, 92, 64), (232, 224, 206)
+CAP, CAP_LIGHT, INK = (52, 54, 62), (104, 107, 118), (10, 10, 13)
+LIFTED = 2                   # the roll being picked
 
-def picture(a):
-    return Image.fromarray(np.clip(np.rint(a), 0, 255).astype(np.uint8), "RGB").convert("RGBA")
+
+def shade(colour, f):
+    return tuple(max(0, min(255, int(v * f))) for v in colour)
 
 
-def fill(im, colour, draw):
+def background(top, bottom, vignette=0.35):
+    t = (yy / N)[..., None]
+    a = np.array(top) * (1 - t) + np.array(bottom) * t
+    a = a * (1 - vignette * (np.hypot(xx - 120, yy - 120) / 170)[..., None] ** 2)
+    return Image.fromarray(np.clip(a, 0, 255).astype(np.uint8), "RGB").convert("RGBA")
+
+
+def mask(draw, blur=0):
     m = Image.new("L", (Z, Z), 0)
     draw(ImageDraw.Draw(m))
-    im.paste(Image.new("RGBA", im.size, colour + (255,)), (0, 0), m)
+    return m.filter(ImageFilter.GaussianBlur(blur * K)) if blur else m
+
+
+def fill(im, colour, draw, blur=0, alpha=255):
+    m = mask(draw, blur)
+    if alpha < 255:
+        m = m.point(lambda v: v * alpha // 255)
+    im.paste(Image.new("RGBA", im.size, tuple(colour) + (255,)), (0, 0), m)
 
 
 def rounded(d, x0, y0, x1, y1, r):
     d.rounded_rectangle([x0 * K, y0 * K, x1 * K - 1, y1 * K - 1], r * K, fill=255)
 
 
-def glow(a, cx, cy, r, colour):
-    g = np.exp(-(np.hypot(xx - cx, yy - cy) / r) ** 1.3)[..., None]
-    return 255 - (255 - a) * (1 - np.clip(g * np.array(colour) / 255, 0, 1))
+def roll(im, cx, top, colour, w=32, h=104):
+    x0, x1 = cx - w / 2, cx + w / 2
+    fill(im, CAP_LIGHT, lambda d: rounded(d, cx - 5, top - 9, cx + 5, top + 3, 2))                  # spool end
+    fill(im, shade(CAP_LIGHT, 0.75), lambda d: rounded(d, cx + 1, top - 9, cx + 5, top + 3, 2))
+    fill(im, colour, lambda d: rounded(d, x0, top + 8, x1, top + h - 8, 2))
+    fill(im, shade(colour, 0.80), lambda d: rounded(d, x1 - w * 0.26, top + 8, x1, top + h - 8, 2))  # shaded side
+    fill(im, shade(colour, 1.14), lambda d: rounded(d, x0 + w * 0.12, top + 16, x0 + w * 0.21, top + h - 16, 1))
+    fill(im, shade(colour, 0.62), lambda d: rounded(d, x0, top + 24, x1, top + 29, 0))               # label band
+    for y in (top, top + h - 12):                                                                    # caps, lighter rim
+        fill(im, CAP, lambda d, y=y: rounded(d, x0 - 2.5, y, x1 + 2.5, y + 12, 3))
+        fill(im, CAP_LIGHT, lambda d, y=y: rounded(d, x0 - 2.5, y, x1 + 2.5, y + 2.5, 1))
 
 
 def draw_icon():
-    night = [(0, (9, 11, 22)), (60, (20, 22, 36)), (96, (8, 8, 12))]
-    a = np.stack([np.interp(yy, [s[0] for s in night], [s[1][c] for s in night]) for c in range(3)], -1)
-    a = glow(a, 50, 37, 25, (255, 165, 50))
-    a = glow(a, 50, 37, 9, (255, 225, 160))
-    im = picture(a)
-
-    def post(d):
-        d.rectangle([68 * K, 30 * K, 72 * K, 96 * K], fill=255)
-        d.arc([50 * K, 18 * K, 72 * K, 42 * K], 180, 360, fill=255, width=4 * K)
-
-    fill(im, (5, 5, 8), post)
-    fill(im, (5, 5, 8), lambda d: d.polygon([(44 * K, 36 * K), (49 * K, 28 * K), (55 * K, 28 * K), (60 * K, 36 * K)], fill=255))
-    fill(im, (255, 246, 222), lambda d: d.pieslice([44.5 * K, 28 * K, 59.5 * K, 44 * K], 0, 180, fill=255))
-
-    def rebate(d):
-        d.rectangle([0, 0, 20 * K, Z], fill=255)
-        d.rectangle([76 * K, 0, Z, Z], fill=255)
-
-    def perforations(d):
-        for i in range(5):
-            y = 10.5 + i * 16.2
-            rounded(d, 7, y, 15, y + 10, 2.4)
-            rounded(d, 81, y, 89, y + 10, 2.4)
-
-    fill(im, (6, 6, 9), rebate)
-    fill(im, (214, 140, 40), perforations)
-    m = Image.new("L", (Z, Z), 0)
-    rounded(ImageDraw.Draw(m), 2, 2, 94, 94, 16)
-    im.putalpha(m)
-    edge = Image.new("RGBA", im.size, (0, 0, 0, 0))
-    ImageDraw.Draw(edge).rounded_rectangle([2 * K, 2 * K, 94 * K - 1, 94 * K - 1], 16 * K, outline=(255, 255, 255, 46), width=K)
-    return Image.alpha_composite(im, edge)
+    im = background((36, 37, 46), (20, 20, 26))
+    fill(im, INK, lambda d: rounded(d, 30, 74, 210, 170, 12))                    # inside of the open drawer
+    fill(im, (26, 26, 32), lambda d: rounded(d, 30, 74, 210, 84, 12))            # its back edge
+    for i, (cx, colour) in enumerate(((66, TEAL), (102, AMBER), (138, CORAL), (174, CREAM))):
+        roll(im, cx, 58 - (16 if i == LIFTED else 0), colour)
+    fill(im, (0, 0, 0), lambda d: rounded(d, 22, 134, 218, 150, 4), blur=6, alpha=190)   # the front's shadow on the rolls
+    fill(im, shade(CREAM, 0.78), lambda d: rounded(d, 22, 144, 218, 206, 13))    # drawer front: underside
+    fill(im, CREAM, lambda d: rounded(d, 22, 142, 218, 200, 13))
+    fill(im, shade(CREAM, 1.08), lambda d: rounded(d, 26, 144, 214, 149, 3))     # top bevel
+    fill(im, shade(CREAM, 0.30), lambda d: rounded(d, 94, 163, 146, 179, 8))     # finger slot
+    fill(im, shade(CREAM, 0.52), lambda d: rounded(d, 96, 172, 144, 179, 6))
+    out = Image.new("RGBA", (Z, Z), (0, 0, 0, 0))
+    out.paste(im, (0, 0), mask(lambda d: rounded(d, 6, 6, N - 6, N - 6, 44)))
+    return out
 
 
 if __name__ == "__main__":
     icon = draw_icon()
-    icon.resize((N, N), Image.LANCZOS).save(sys.argv[1], optimize=True)
+    icon.resize((96, 96), Image.LANCZOS).save(sys.argv[1], optimize=True)
     if len(sys.argv) > 2:
         icon.resize((240, 240), Image.LANCZOS).save(sys.argv[2], optimize=True)
