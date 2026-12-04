@@ -1396,3 +1396,15 @@ Almost Dark, Tri-X and Aerochrome bloom, glow 25-100, Formats, 1.2x crop, strips
 - Now: four equal readings after the first AND at least 3.5 s since the files last changed (QUIET_MS), so never less
   than 0.80 in either. The look is still prepared and the halation map started during the wait, so most of 0.90's gain
   stays: the card check costs about what it did in 0.89, the preparation after it is gone. Pixels unchanged.
+
+## 0.92: choosing a look is a step of its own (OK)
+- A tester: "when I press the ISO button, the film switching interface comes up", with Wheel set to ISO. On the a7R II
+  the ISO button is the control wheel's right press, which the app read as Right: next look group, with the look card.
+  Up/Down (Up is DISP) and the wheel (Wheel: Looks) also changed the look at any time while shooting.
+- Now (the user's choice, two steps): OK opens the choice and keeps the card up; Up/Down/Wheel change the look,
+  Left/Right the group; OK, half-press (or any other control) ends it, as does PICK_MS (8 s) without a change. Outside
+  it, while shooting, Up/Down/Left/Right do nothing to the look (Right notes where ISO is; Up/Down note "OK: choose a
+  look") and the wheel is ISO or nothing: Controls > Wheel is now "Off" / "ISO" (pref value 0 was "Looks"). MENU > Look
+  still works. Help moved off OK: MENU > Controls > What buttons do, and the automatic help on the first starts.
+- Browsing photos is unchanged (looks there are for converting, and 0.86 already keeps the wheel off them with ISO).
+- Pixels unchanged (Java only).

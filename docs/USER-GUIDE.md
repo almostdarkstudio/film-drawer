@@ -51,15 +51,15 @@ Check the download first: `SHA256SUMS.txt` lists the APK's checksum.
 ## Controls
 | | Shoot mode | Browse mode |
 |---|---|---|
-| Wheel / Up / Down | Change look (a card shows your last photo in that look). The wheel can change ISO instead (Controls > Wheel) | Change look (converted photos: change photo) |
-| Left / Right | Jump to the previous / next look group | Previous / next photo |
+| Wheel / Up / Down | After OK: change look (a card shows your last photo in that look). Otherwise they leave the look alone; the wheel can change ISO (Controls > Wheel) | Change look (converted photos: change photo) |
+| Left / Right | After OK: jump to the previous / next look group. Otherwise nothing (Right is the camera's ISO button) | Previous / next photo |
 | Front dial | Aperture (A/M/P), or shutter speed (Controls > Dials) | Change look (converted photos: change photo) |
 | Rear dial | Shutter speed (S/M), else exposure compensation, or aperture (Controls > Dials) | Previous / next photo |
 | Fn | Base style: Standard / Neutral / Camera settings | Switch between all photos and converted photos |
 | C1 | JPEG size in the app: M / S / L, with your camera's megapixels | |
 | EV dial (a7R II) | Exposure compensation follows the dial | |
 | C2 | Grain: Auto (per look) / Off / Low / Medium / High | Same |
-| OK | Show / hide help | Convert this photo (converted photos: show / hide help) |
+| OK | Choose a look; OK again (or half-press) when done. It also ends by itself after 8 s | Convert this photo (converted photos: show / hide help) |
 | Trash | **Controls**: the list below, with Move focus point first | All photos: before / after. Converted photos: delete (asks first; only the converted copy, never the original) |
 | PLAY | Your converted photos, newest first (Fn: all photos). Not in Film mode | Back to shooting (or half-press) |
 | MENU | Menu: look, grain, B&W filter, white balance, format, **Film mode**, **Controls**, **Favourites**, photos, about, **Exit application** | Same |
@@ -95,7 +95,7 @@ Check the download first: `SHA256SUMS.txt` lists the APK's checksum.
 - **Focus area**: Wide, Center or Flexible Spot. The box turns green when focus locks.
 - **Focus**: AF-S / AF-A / AF-C / DMF / MF, those your camera has (the AF/MF-AEL button does not work in the app). Your
   own choice is put back when you leave. Lock-on AF and Eye AF are not available.
-- **ISO**, **Dials** (which one is shutter speed) and **Wheel** (looks or ISO; with ISO, looks stay on Up / Down).
+- **ISO**, **Dials** (which one is shutter speed) and **Wheel** (Off or ISO while shooting; while you choose a look after OK, it changes the look either way). The full button list is in Controls > What buttons do.
 - **JPEG size** (also C1) and **Base style** (also Fn): the size the camera shoots at, and the camera style under the look.
 - **Quick review**: Off (the default), 2 s or 4 s: each photo shown in its look just after you take it.
 - **Viewfinder**: **Corner marks** (the default: four thin marks just inside the corners of the picture, small ticks at
@@ -121,7 +121,7 @@ The page only shows the converted photos, never anything else on the card, and o
 full photo takes a few seconds.
 
 **Favourites** (MENU > Favourites): Left / Right for the group, Up / Down for the look, OK to mark or unmark it. Once
-you have marked one, Favourites is the first group, so Left / Right reaches it while shooting; after your last favourite
+you have marked one, Favourites is the first group, so Left / Right reaches it while choosing a look; after your last favourite
 the wheel carries on into Kodak. Each look also stays in its own group.
 
 **Film mode** (MENU > Film mode): Film mode On, the Film, and Roll length (24 or 36). The roll starts with your next

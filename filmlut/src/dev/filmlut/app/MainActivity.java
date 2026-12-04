@@ -33,9 +33,9 @@ import java.util.Set;
  *
  * SHOOT (default): live view; half-press focuses, shutter takes the picture as the camera
  *   normally would; each new JPEG is queued and converted with the current look in the
- *   background (a quick review of the look on it, if turned on in Controls). Wheel / up-down: change look
- *   (a card shows the last shot in that look). Left-right: jump between look groups.
- *   OK: help. PLAY: converted photos. MENU: menu (Exit application there; unfinished conversions resume next time).
+ *   background (a quick review of the look on it, if turned on in Controls). OK: choose a look (0.92): then
+ *   Wheel / up-down change it (a card shows the last shot in that look), left-right jump between look groups, OK
+ *   or half-press ends it. Outside that, the wheel and buttons leave the look alone. PLAY: converted photos. MENU: menu (Exit application there; unfinished conversions resume next time).
  * BROWSE: photo with a preview of the look (or the saved result, if already converted).
  *   Left-right: photo. Wheel / up-down: look. OK: convert. Trash: before/after (converted photos: delete).
  *   PLAY or half-press: back to shooting. Fn: all photos / converted (FILMDRAW/). MENU: menu.
@@ -94,6 +94,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
     private static final int PREVIEW_MAX_W = 640, PREVIEW_MAX_H = 480;
     private static final int THUMB_W = 240, THUMB_H = 160;
     private static final int CARD_MS = 2500, HELP_MS = 4000, NOTE_MS = 3000;
+    private static final int PICK_MS = 8000;   // 0.92: choosing a look ends by itself this long after the last change
     /** Quick review after a shot (MENU > Controls): off, 2 s, 4 s. 0.59: off by default (it added little), and moved
      *  from the menu into Controls. Saved as "review2", so everyone starts from Off once (the app saved "review" on
      *  every pause, so nearly everyone had the old default 2 s stored). */
@@ -526,8 +527,33 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
     }
 
     private final Runnable hideCard = new Runnable() {
-        public void run() { card.setVisibility(View.GONE); cardImage.setImageBitmap(null); updateDepth(); }
+        public void run() { picking = false; card.setVisibility(View.GONE); cardImage.setImageBitmap(null); updateDepth(); }
     };
+
+    /**
+     * 0.92: choosing a look is a step of its own. Up to 0.91 Up/Down, Left/Right and (by default) the wheel changed the
+     * look whenever the app was shooting. On the a7R II the ISO button IS the wheel's right press, so pressing ISO
+     * jumped to the next group of looks and brought up the look card, even with the wheel set to ISO (a tester, after
+     * 0.86's fix for the wheel while browsing: "when I press the ISO button, the film switching interface comes up").
+     * Now OK opens the choice (the card stays up); Up/Down/Wheel change the look, Left/Right the group; OK, half-press
+     * or PICK_MS without a change ends it. Outside it, nothing but MENU > Look changes the look while shooting.
+     */
+    private boolean picking;
+
+    private void startPick() {
+        if (filmLocked("The film")) return;
+        hideHelp.run();
+        picking = true;
+        showLookCard();
+        setNote("Up/Down/Wheel: look" + SEP + "Left/Right: group" + SEP + "OK: done");
+    }
+
+    private void endPick() {
+        if (!picking) return;
+        picking = false;
+        hideCardNow();
+        setNote(look().name);
+    }
 
     private final Runnable endReview = new Runnable() {
         public void run() { hideReview(); }
@@ -641,9 +667,9 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
             text = helpVisible
                     ? "Film Drawer " + appVersion + "  (free, MIT licence)\n"
                       + (roll != null && roll.on() ? rollStatus() + "\n"
-                         : (wheelIsIso() ? "Up/Down: look   Wheel: ISO" : "Wheel/Up/Down: look") + "   Left/Right: group   Fn: base   C1: size   C2: grain\n")
+                         : "OK: look" + (wheelIsIso() ? "   Wheel: ISO" : "") + "   Fn: base   C1: size   C2: grain\n")
                       + (dialIndex == 1 ? "Front: shutter/EV   Rear: aperture" : "Front: aperture   Rear: shutter/EV") + "   Trash: controls" + (roll != null && roll.on() ? "" : "   PLAY: photos") + "   MENU"
-                    : helpHint ? "Film Drawer " + appVersion + SEP + "OK: help" : null;
+                    : helpHint ? "Film Drawer " + appVersion + SEP + "OK: look" : null;
         } else if (listing) {
             text = helpVisible ? "PLAY: shoot" : null;
         } else if (photos == null || photos.isEmpty()) {
@@ -1588,7 +1614,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
 
     // ---- control options (menu), for other dial set-ups and bodies with a broken dial
     private static final String[] DIAL_NAMES = {"Front f/, rear S", "Front S, rear f/"};
-    private static final String[] WHEEL_NAMES = {"Looks", "ISO"};
+    private static final String[] WHEEL_NAMES = {"Off", "ISO"};   // 0.92: looks only after OK (0 was "Looks")
     private int dialIndex, wheelIndex;
 
     /** A dial turned while shooting: front (0) or rear (1). */
@@ -2191,7 +2217,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
         card.setVisibility(View.VISIBLE);
         if (!wasShown) updateDepth();
         ui.removeCallbacks(hideCard);
-        ui.postDelayed(hideCard, CARD_MS);
+        ui.postDelayed(hideCard, picking ? PICK_MS : CARD_MS);
         final File photo = lastShot;
         Diag.trace("card shown, photo " + (photo == null ? "none (scan not finished?)" : photo.getName())
                 + ", card " + card.getWidth() + "x" + card.getHeight() + (wasShown ? " (already up)" : ""));
@@ -2671,11 +2697,11 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
         menuView.setTypeface(android.graphics.Typeface.DEFAULT);
         menuTextSize(16);
         menuView.setText("SHOOTING\n"
-                + (iso ? "Up / Down:  look     Wheel:  ISO\n" : "Wheel, Up / Down:  look\n")
-                + "Left / Right:  next group of looks\n"
+                + "OK:  choose a look:  Up / Down or Wheel:  look,  Left / Right:  group,  OK:  done\n"
+                + (iso ? "Wheel:  ISO\n" : "")
                 + dials + "\n"
                 + "Fn:  base style     C1:  JPEG size     C2:  grain\n"
-                + "Trash:  controls (focus point first)     OK:  short help\n"
+                + "Trash:  controls (focus point first)\n"
                 + "PLAY:  your converted photos\n\n"
                 + "YOUR PHOTOS\n"
                 + (iso ? "Left / Right, Wheel:  photo     Up / Down:  look\n" : "Left / Right:  photo     Wheel, Up / Down:  look\n")
@@ -3072,6 +3098,25 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
         // turning the wheel to scroll photos, as on the camera's own playback, changed the stock "at random" for the
         // next shots (a reviewer: "I disabled the back dial ... but it still happens"). Looks are then on Up/Down only.
         boolean conv = browsing && (showConverted || wheelIsIso());
+        if (!browsing) {
+            int sc = event.getScanCode();
+            boolean step = sc == K_UP || sc == K_DOWN || sc == K_LEFT || sc == K_RIGHT || isWheel(sc);
+            if (picking && step) {                                   // 0.92: choosing a look (OK)
+                if (sc == K_LEFT || sc == K_RIGHT) changeGroup(sc == K_RIGHT ? 1 : -1);
+                else changeLook(sc == K_UP || sc == WHEEL_CCW || sc == D3_CCW ? -1 : 1);
+                return true;
+            }
+            if (picking && sc != K_ENTER) endPick();                 // half-press, a dial, MENU ...: back to the camera
+            if (!picking && (sc == K_UP || sc == K_DOWN || sc == K_LEFT || sc == K_RIGHT)) {
+                // 0.92: no look change here. Right is the a7R II's ISO button: say where ISO is.
+                if (event.getRepeatCount() == 0) {
+                    if (sc == K_RIGHT) setNote(wheelIsIso() ? "ISO: turn the wheel" : "ISO: MENU > Controls > ISO, or Wheel: ISO");
+                    else if (sc != K_LEFT) setNote("OK: choose a look");
+                }
+                return true;
+            }
+            if (!picking && isWheel(sc) && !wheelIsIso()) return true;   // 0.92: Wheel: Off
+        }
         if (!browsing && isWheel(event.getScanCode()) && wheelIsIso()) {
             stepIso(event.getScanCode() == WHEEL_CW || event.getScanCode() == D3_CW ? 1 : -1);   // looks are still on Up/Down
             return true;
@@ -3175,8 +3220,8 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
             case K_ENTER:
                 if (browsing && showConverted) { if (helpVisible) hideHelp.run(); else showHelp(); }
                 else if (browsing) convertCurrent();
-                else if (helpVisible) hideHelp.run();
-                else showHelp();
+                else if (picking) endPick();                     // 0.92: OK chooses a look (help: MENU > Controls)
+                else startPick();
                 return true;
             case K_FN:
                 if (browsing) toggleConverted();                 // all photos <-> converted
