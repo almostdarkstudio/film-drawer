@@ -891,14 +891,15 @@ typedef struct {
     float *cwx, *gmax, *kmax;
     float *sf;                  /* 0.88: share of the glow that is a strip light's band (NULL: none) */
     float *kd;                  /* 0.88: white-hot cores dilated one cell (the band starts outside them) */
+    float *kn;                  /* 0.94 test: nearness to a white-hot core, 0..1 (NULL: not built) */
     double t_dec;               /* 0.90: seconds the reduced decode took (LOG.TXT) */
     double tp[5];               /* 0.90 test: of which libjpeg; then sources/labels, stages, final loop, core blur */
 } halo_t;
 
 static void halo_free(halo_t *H)
 {
-    free(H->g); free(H->c); free(H->k); free(H->cx); free(H->cwx); free(H->gmax); free(H->kmax); free(H->sf); free(H->kd);
-    H->g = H->c = H->k = H->cwx = H->gmax = H->kmax = H->sf = H->kd = NULL;
+    free(H->g); free(H->c); free(H->k); free(H->cx); free(H->cwx); free(H->gmax); free(H->kmax); free(H->sf); free(H->kd); free(H->kn);
+    H->g = H->c = H->k = H->cwx = H->gmax = H->kmax = H->sf = H->kd = H->kn = NULL;
     H->cx = NULL;
     H->cw = 0;
 }
@@ -1106,6 +1107,66 @@ static float g_ref_w = 646.0f;
 static const float STRIP_E[3] = {0.4f, 0.0f, 0.05f};
 static int g_strips = 1;                     /* 0 = 0.87's halation (test harness) */
 void filmlut_set_strips(int on) { g_strips = on; }
+/* 0.94: lamp edges. A lamp with a wide lens bloom (a kitchen downlight shining into the lens) stayed cyan-white while the
+ * lamps round it glowed: the bloom is near-white in the look's output, so the glow faded on it (HAL_CORE_LO, the
+ * coloured-light rule). Real 800T (22 night scans with blown lights): mid-tones beside a light are +31 R-B warmer than
+ * the frame's far surroundings; 0.93 -11, now +5. Round lamps get the strip rule (glow fades only on what is clipped in
+ * the photo or saturated, pulled towards its colour) at this share, by nearness to a white-hot core; 0 = 0.93 (test
+ * harness: FILMLUT_LAMPRIM=0) */
+static float g_lamp_rim = 0.6f, g_lamp_near = 1.0f;   /* near: exponent on the nearness map (0 = everywhere) */
+static float g_lamp_core = 0.02f, g_lamp_gain = 4.0f;  /* core > 0: nearness = white-hot cores blurred by this share of the
+                                                        * map width, x gain (else the soft source map c, which also holds
+                                                        * bright walls and windows: a lit doorway went cream) */
+static int g_lamp_konly = 1;   /* 1: on lamp-rim pixels the glow fades only on what was clipped in the PHOTO (core map) and on
+                                * saturated lights, not on what the look itself lifted to near-white (a lamp's lens bloom) */
+/* a lamp, not a blown AREA (sky behind a building, a window, a lamp filling the frame): where white-hot cells cover
+ * more than lo..hi of the neighbourhood within `area` of the map width, the lamp rule is off (brickwork against a blown
+ * sky went orange, test set DSC0012). area 0 = no such guard */
+static float g_lamp_area = 0.08f, g_lamp_alo = 0.10f, g_lamp_ahi = 0.30f;
+/* not on coloured surfaces: the lamp rule fades out as the pixel's own saturation goes slo..shi (a green sign face beside
+ * its white rim went olive, hue 90 -> 75, web-004); shi 0 = no such guard */
+static float g_lamp_slo = 0.20f, g_lamp_shi = 0.45f;
+/* not in gaps enclosed by a light: a lit sign is one clipped blob with unclipped pockets (and the gaps between its
+ * letters); each pocket counted as "beside a lamp" and went orange, a blotchy sign face (a tester's forecourt,
+ * _DSC0029). The core map is closed (grown, then shrunk, by this share of the map width): what fills in is a pocket
+ * and gets no lamp rule; the light's outer edge keeps it. 0 = off */
+static float g_lamp_close = 0.025f;
+void filmlut_set_lamp_close(float c) { g_lamp_close = c; }
+/* separable max (grow) or min (shrink) over 2r+1 cells; a sliding window kept as a monotonic queue: one pass per line
+ * whatever r is (a first version compared all 2r+1 cells per cell: seconds on the camera) */
+static void lamp_rank1(const float *src, int stride, int n, int r, int grow, float *out, int *dq)
+{
+    int i, head = 0, tail = 0;
+    for (i = 0; i < n + r; i++) {
+        int c = i - r;
+        if (i < n) {
+            float v = src[(size_t)i * stride];
+            while (tail > head && (grow ? src[(size_t)dq[tail - 1] * stride] <= v : src[(size_t)dq[tail - 1] * stride] >= v)) tail--;
+            dq[tail++] = i;
+        }
+        if (c >= 0) {
+            while (dq[head] < c - r) head++;
+            out[c] = src[(size_t)dq[head] * stride];
+        }
+    }
+}
+static void lamp_rank(float *a, float *tmp, int w, int h, int r, int grow)
+{
+    int x, y, *dq = (int *)malloc((size_t)(w > h ? w : h) * sizeof(int));
+    if (!dq) return;
+    for (y = 0; y < h; y++) {
+        float *row = a + (size_t)y * w;
+        lamp_rank1(row, 1, w, r, grow, tmp, dq);
+        memcpy(row, tmp, (size_t)w * sizeof(float));
+    }
+    for (x = 0; x < w; x++) {
+        lamp_rank1(a + x, w, h, r, grow, tmp, dq);
+        for (y = 0; y < h; y++) a[(size_t)y * w + x] = tmp[y];
+    }
+    free(dq);
+}
+void filmlut_set_lamp_sat(float lo, float hi) { g_lamp_slo = lo; g_lamp_shi = hi; }
+void filmlut_set_lamp_rim(float s, float near, float core, float gain, int konly, float area, float alo, float ahi) { g_lamp_rim = s; g_lamp_near = near; g_lamp_core = core; if (gain > 0) g_lamp_gain = gain; g_lamp_konly = konly; g_lamp_area = area; if (ahi > alo) { g_lamp_alo = alo; g_lamp_ahi = ahi; } }
 static float g_rmid2 = 1.0f;                 /* test: mid SPREAD (second) blur radius scale */
 void filmlut_set_rmid2(float r) { g_rmid2 = r > 0 ? r : 1.0f; }
 static float g_rmid = 0.6f;                  /* mid blur radius scale (0.86: 1) */
@@ -1497,6 +1558,34 @@ static int halo_build(const char *path, halo_t *H, int strength, int use_preview
         r = H->w / 400; if (r < 1) r = 1;
         box_blur(km, tmp, H->w, H->h, r);
         for (i = 0; i < n; i++) km[i] = km[i] > 1 ? 1 : km[i];
+        if (g_lamp_rim > 0 && g_lamp_core > 0 && (H->kn = (float *)malloc(n * sizeof(float))) != NULL) {
+            int rr = (int)(H->w * g_lamp_core + 0.5f);
+            memcpy(H->kn, km, n * sizeof(float));
+            box_blur(H->kn, tmp, H->w, H->h, rr < 1 ? 1 : rr);
+            for (i = 0; i < n; i++) { float v = H->kn[i] * g_lamp_gain; H->kn[i] = v > 1 ? 1 : v; }
+            if (g_lamp_close > 0) {
+                float *cl = (float *)malloc(n * sizeof(float));
+                if (cl) {
+                    int rc = (int)(H->w * g_lamp_close + 0.5f);
+                    if (rc < 1) rc = 1;
+                    memcpy(cl, km, n * sizeof(float));
+                    lamp_rank(cl, tmp, H->w, H->h, rc, 1);
+                    lamp_rank(cl, tmp, H->w, H->h, rc, 0);
+                    for (i = 0; i < n; i++) { float pk = cl[i] - km[i]; H->kn[i] *= 1.0f - (pk < 0 ? 0 : pk > 1 ? 1 : pk); }
+                    free(cl);
+                }
+            }
+            if (g_lamp_area > 0) {
+                float *wa = (float *)malloc(n * sizeof(float));
+                if (wa) {
+                    int ra = (int)(H->w * g_lamp_area + 0.5f);
+                    memcpy(wa, km, n * sizeof(float));
+                    box_blur(wa, tmp, H->w, H->h, ra < 1 ? 1 : ra);
+                    for (i = 0; i < n; i++) H->kn[i] *= 1.0f - smooth01(g_lamp_alo, g_lamp_ahi, wa[i]);
+                    free(wa);
+                }
+            }
+        }
         /* 0.73: a mild glow lifts white-hot cores at night only, as its glow (by day it rimmed clipped skies and fur) */
         if (dmild < 1.0f) {
             float kd = day + (1.0f - day) * dmild;
@@ -1762,7 +1851,7 @@ static void halo_row(const halo_t *H, unsigned char *px, unsigned int width, uns
     sx = (float)H->w / width;
     for (x = 0; x < width; x++, px += 3) {
         float wx, g, a, tg = tint[1], tb = tint[2], sfv;
-        int x0, x1, k;
+        int x0, x1, k, lampk = 0;
         if (tables) { x0 = H->cx[x]; wx = H->cwx[x]; }
         else {
             float fx = H->win ? (H->wx + ((float)x + 0.5f) / width * H->ww) * H->w - 0.5f : ((float)x + 0.5f) * sx - 0.5f;
@@ -1791,6 +1880,24 @@ static void halo_row(const halo_t *H, unsigned char *px, unsigned int width, uns
             const float *s0 = H->sf + (size_t)y0 * H->w, *s1 = H->sf + (size_t)y1 * H->w;
             if (s0[x0] > 0 || s0[x1] > 0 || s1[x0] > 0 || s1[x1] > 0)
                 sfv = (s0[x0] * (1 - wx) + s0[x1] * wx) * (1 - wy) + (s1[x0] * (1 - wx) + s1[x1] * wx) * wy;
+        }
+        if (g_lamp_rim > 0) {
+            float lr = g_lamp_rim;
+            if (g_lamp_near > 0 && (H->kn || c0)) {
+                const float *n0 = H->kn ? H->kn + (size_t)y0 * H->w : c0, *n1 = H->kn ? H->kn + (size_t)y1 * H->w : c1;
+                /* nowhere near a core (most glow pixels): the map is exactly 0 there, nothing to work out */
+                if (n0[x0] > 0 || n0[x1] > 0 || n1[x0] > 0 || n1[x1] > 0) {
+                    float cc = (n0[x0] * (1 - wx) + n0[x1] * wx) * (1 - wy) + (n1[x0] * (1 - wx) + n1[x1] * wx) * wy;
+                    cc = cc < 0 ? 0 : cc > 1 ? 1 : cc;
+                    lr *= g_lamp_near == 1.0f ? cc : (float)pow(cc, g_lamp_near);
+                } else lr = 0;
+            }
+            if (g_lamp_shi > 0 && lr > 0) {
+                int mx = px[0] > px[1] ? px[0] : px[1], mn = px[0] < px[1] ? px[0] : px[1];
+                mx = mx > px[2] ? mx : px[2]; mn = mn < px[2] ? mn : px[2];
+                lr *= 1.0f - smooth01(g_lamp_slo, g_lamp_shi, mx > 0 ? (float)(mx - mn) / mx : 0.0f);
+            }
+            if (lr > sfv) { sfv = lr; lampk = g_lamp_konly; }
         }
         /* Glow colour: amber close to the light (where the soft source map c is high), shading to
          * red further out, like the warm roll-off around lamps on 800T. The source itself gets no
@@ -1826,7 +1933,7 @@ static void halo_row(const halo_t *H, unsigned char *px, unsigned int width, uns
             if (sfv > 0) {
                 /* 0.88: inside a strip's band the glow fades only on what is clipped or coloured (see STRIP_*): the
                  * near-white surround of a tube is where film draws the rim */
-                float ur = (L - STRIP_CORE_LO) / (STRIP_CORE_HI - STRIP_CORE_LO);
+                float ur = lampk ? 0.0f : (L - STRIP_CORE_LO) / (STRIP_CORE_HI - STRIP_CORE_LO);
                 ur = ur < 0 ? 0 : ur > 1 ? 1 : ur;
                 if (k0) {
                     float kc = (k0[x0] * (1 - wx) + k0[x1] * wx) * (1 - wy) + (k1[x0] * (1 - wx) + k1[x1] * wx) * wy;
@@ -1836,7 +1943,7 @@ static void halo_row(const halo_t *H, unsigned char *px, unsigned int width, uns
                     if (kc > ur) ur = kc;
                     mn = mn < px[2] ? mn : px[2];
                     wv = smooth01(STRIP_WH_LO, STRIP_WH_HI, mn / 255.0f);   /* white-hot at full resolution (thin tubes) */
-                    if (wv > ur) ur = wv;
+                    if (wv > ur && !lampk) ur = wv;
                 }
                 if (g_core_any) {
                     int mx = px[0] > px[1] ? px[0] : px[1], mn = px[0] < px[1] ? px[0] : px[1];

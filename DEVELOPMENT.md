@@ -1468,3 +1468,41 @@ Almost Dark, Tri-X and Aerochrome bloom, glow 25-100, Formats, 1.2x crop, strips
   failed or blank conversions; looks whose LUT and settings are unchanged convert byte-identically to 0.92; no look's
   grey tint grew or tone reversed. Grid-step flags on Classic Chrome and Metropolis were encoded-red near 0 (perceptual
   stretch as 0.92 for Classic Chrome; Metropolis within the range of shipping looks; no ridges on sweeps).
+
+## 0.94: lamp edges: every light glows (800T, 50D, Almost Dark)
+
+The user's kitchen frame: three downlights with 800T's glow and one, shining into the lens, left cyan-white ("leaving out
+lights unearths that it's just an effect").
+
+- Cause: a lamp with a wide lens bloom is near-white in the look's output right round the core, and the glow fades on
+  bright output pixels (HAL_CORE_LO) and on any pixel with a bright channel (the coloured-light rule, 0.82). The glow's
+  strength was the same as the other lamps' (0.39 of full at 100 px against 0.40), but it landed beyond the bloom, and
+  a screen blend cannot warm a near-white, bluish bloom.
+- Real 800T (22 night scans with blown lights; the zone beside each light against the same frame's surroundings
+  further out, R-B, `lampedge.py` idea): mid-tones +31 warmer, near-white about neutral (+2). 0.93: -11 (cooler beside
+  the light than away from it), now +5. Small isolated lamps (the 0.87 ring check) unchanged: 85.4 / 66.4 / 38.3 ->
+  84.7 / 64.1 / 38.6.
+- The rule (`g_lamp_*` in filmlut.c): round lamps get the strip-light rule of 0.88 (the glow fades only on what is
+  clipped in the PHOTO or saturated, and pulls what it covers towards its colour) at 0.6 of the glow, weighted by
+  nearness to a white-hot core (the core map blurred by 2% of the map width, `halo_t.kn`). Tried and dropped: nearness
+  by the soft source map (it also holds bright walls and windows: a lit doorway went cream, lit pavement peach), the
+  rule everywhere (same), strength 1.0 (lamps plainly orange), 0.33 without the photo-clip fade (too faint to notice).
+- Guards, each from a frame that failed:
+  - blown areas are not lamps: where white-hot cells cover 10-30% of the neighbourhood within 8% of the width the rule
+    is off (brickwork against a blown sky went orange);
+  - coloured surfaces: the rule fades out as the pixel's own saturation goes 0.20-0.45 (a green sign face beside its
+    white rim went olive, hue 90 -> 75; blue and violet stage light never moved);
+  - pockets inside a light: a lit sign is one clipped blob with unclipped pockets and gaps between its letters; each
+    counted as "beside a lamp" and the sign face went blotchy orange (a tester's forecourt). The core map is closed
+    (grown, then shrunk, by 2.5% of the width; a monotonic-queue max / min filter, one pass per line) and what fills
+    in gets no rule; the light's outer edge keeps it.
+- Checked: the 54-frame test set, 31 night frames, 7 Commons frames fetched for the scenarios (green pharmacy crosses,
+  neon, dark rooms with bright windows; no camera data, so treated as night), the tester's originals at L size, 50D and
+  Almost Dark on 8 frames each. 62 of 85 frames change in under 0.05% of pixels; the most is a lit sign with a canopy
+  lamp, 0.7%. `FILMLUT_LAMPRIM=0` in the test harness is 0.93 byte for byte; looks without a glow are unchanged.
+- Cost: about 6% of a conversion on the PC for a 24 MP frame (568 -> 604 ms), 13% at 42 MP; not yet timed on the camera.
+  A first version (a plain 2r+1 window, a pow() per glow pixel) cost several times that; the faster one is byte-identical.
+- Open: on real film the near-white zone beside a light stays neutral and the warmth sits in the mid-tones; ours also
+  warms a pale surface next to a bright sign (a soft rim on a white canopy panel). Lower the strength if that reads orange.
+- Also seen (0.92, same file code): the first conversion into a new day folder read its own file back as 0 bytes and
+  skipped the large built-in preview ("preview skipped" in LOG.TXT); the photo itself was complete. Not changed here.

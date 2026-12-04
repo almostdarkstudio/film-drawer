@@ -84,6 +84,12 @@ int main(int argc, char **argv)
         if (o) { void filmlut_set_ref_w(float); filmlut_set_ref_w((float)atof(o)); }
         o = getenv("FILMLUT_STRIPS");     /* 0: 0.87's halation (no strip-light rims) */
         if (o) { void filmlut_set_strips(int); filmlut_set_strips(atoi(o)); }
+        o = getenv("FILMLUT_LAMPRIM");    /* 0.94 test: strip rule for round lamps, share */
+        if (o) { void filmlut_set_lamp_rim(float, float, float, float, int, float, float, float); float a = 0, n = 0, c = 0, g = 0, ar = 0, lo = 0, hi = 0; int k = 0; sscanf(o, "%f,%f,%f,%f,%d,%f,%f,%f", &a, &n, &c, &g, &k, &ar, &lo, &hi); filmlut_set_lamp_rim(a, n, c, g, k, ar, lo, hi); }
+        o = getenv("FILMLUT_LAMPSAT");    /* 0.94 test: "lo,hi" saturation where the lamp rule fades out */
+        if (o) { void filmlut_set_lamp_sat(float, float); float lo = 0, hi = 0; sscanf(o, "%f,%f", &lo, &hi); filmlut_set_lamp_sat(lo, hi); }
+        o = getenv("FILMLUT_LAMPCLOSE");  /* 0.94 test: 0 = pockets inside a light are not excluded */
+        if (o) { void filmlut_set_lamp_close(float); filmlut_set_lamp_close((float)atof(o)); }
         o = getenv("FILMLUT_RMID2");
         if (o) { void filmlut_set_rmid2(float); filmlut_set_rmid2((float)atof(o)); }
         o = getenv("FILMLUT_RMID");
