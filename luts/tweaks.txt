@@ -21,8 +21,10 @@ cs800t   keep_hue=0.8  yellow=0.80  green=0.81  toe_r=18  toe_g=22.5  toe_b=27  
 # 0.93: yellows x0.8 on both Portras (real yellow saturation 28.8 / 26.8, ours 37.7 / 35.4; skin already right). Held-out
 # 400: 0.387 -> 0.367 (picked 14/16), 160: 0.621 -> 0.549 (16/16). Yellow-only, skin kept; a smaller step than the
 # best combined fit (also sat 0.95), as these settings partly came from review.
-portra400  warm=0.80  blue=0.92  leaf=0.90  skin_shift=4  green_sat=0.70  floor_r=6  floor_g=4  floor_b=0  floor_p=4  yellow=0.80  blue_hue=-5
-portra160  warm=0.78  blue=0.92  leaf=0.88  skin_shift=4  green_sat=0.68  floor_r=6  floor_g=4  floor_b=0  floor_p=4  yellow=0.80  blue_hue=-13
+# 0.96: skin a touch yellow on Portra 400 (the user). Held-out against real scans, less skin_shift wins on all three
+# Portras (0: 400 13/16, 160 16/16, 800 15/16); 1 kept from the 0.59 review's pink-magenta fix, so not all the way.
+portra400  warm=0.80  blue=0.92  leaf=0.90  skin_shift=1  green_sat=0.70  floor_r=6  floor_g=4  floor_b=0  floor_p=4  yellow=0.80  blue_hue=-5
+portra160  warm=0.78  blue=0.92  leaf=0.88  skin_shift=1  green_sat=0.68  floor_r=6  floor_g=4  floor_b=0  floor_p=4  yellow=0.80  blue_hue=-13
 colorplus  warm=0.74  blue=0.97  leaf=0.88  blue_hue=-12
 ultramax   warm=0.85  blue_hue=-6
 # Real Velvia has far stronger blues (saturation 40, ours 32).
@@ -39,7 +41,7 @@ superia400 warm=0.74  blue=0.95  leaf=0.95  green_hue=2  skin_shift=-3  warm_sat
 # 0.85: the warm-brown floor (21/13/4: black (23,16,7)) turned night skies and dark backgrounds muddy brown (outside
 # review of a reviewer's night set: "a lab scan's night blacks sit near neutral, at most faintly warm"; Portra 400 next
 # to it near-neutral). Same lift, near-neutral and faintly warm: black (20,17,15); the warmth stays in the mids and highlights (the look's own).
-portra800  warm=0.86  blue=0.92  leaf=0.90  skin_shift=4  green_sat=0.74  floor_r=18  floor_g=14  floor_b=12  floor_p=3  blue_hue=-6
+portra800  warm=0.86  blue=0.92  leaf=0.90  skin_shift=1  green_sat=0.74  floor_r=18  floor_g=14  floor_b=12  floor_p=3  blue_hue=-6
 # 0.86 (both Ektachromes, a tester and real scans): blues deeper toward pure blue without red (blue_deep; see
 # assemble.py), E100 also less muted in blue (blue_sat 0.80 -> 0.95). Character match E100 0.19 -> 0.26, 100VS 0.57 -> 0.63.
 ekta100vs  warm=0.87  blue=1.40  leaf=1.15  blue_deep=0.8  deep_from=0.50

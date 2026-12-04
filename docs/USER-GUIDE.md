@@ -27,7 +27,8 @@ By Almost Dark Studio: https://almostdarkstudio.com
   rewind it), it is developed and the whole roll comes back at once. You choose the film before you shoot, not after,
   and with nothing to check on the back you stay with what is in front of you.
 - Mark your **favourites** (MENU > Favourites) and they become the first group.
-- Browse any photo on the card, preview a look, and convert it. Or view your converted photos
+- Browse any photo on the card (photos show as shot, or as converted if done in the current look), turn
+  the wheel to see a look on it, and convert it. Or view your converted photos
   (the camera's own playback cannot show them) and delete the ones you don't want: PLAY.
 - Converted files go to a folder of the day the photo was taken, `FILMDRAW\<date>\<TAG><number>.JPG` (for example
   `FILMDRAW\20261126\P4002097.JPG` = DSC02097 in Portra 400), and in Film mode to one folder per roll
@@ -60,7 +61,7 @@ Check the download first: `SHA256SUMS.txt` lists the APK's checksum.
 | EV dial (a7R II) | Exposure compensation follows the dial | |
 | C2 | Grain: Auto (per look) / Off / Low / Medium / High | Same |
 | OK | Choose a look; OK again (or half-press) when done. It also ends by itself after 8 s | Convert this photo (converted photos: show / hide help) |
-| Trash | **Controls**: the list below, with Move focus point first | All photos: before / after. Converted photos: delete (asks first; only the converted copy, never the original) |
+| Trash | **Controls**: the list below, with Move focus point first | All photos: the original / the look. Converted photos: delete (asks first; only the converted copy, never the original) |
 | PLAY | Your converted photos, newest first (Fn: all photos). Not in Film mode | Back to shooting (or half-press) |
 | MENU | Menu: look, grain, B&W filter, white balance, format, **Film mode**, **Controls**, **Favourites**, photos, about, **Exit application** | Same |
 

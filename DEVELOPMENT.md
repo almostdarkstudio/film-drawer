@@ -1512,3 +1512,31 @@ lights unearths that it's just an effect").
 The icon is now four film rolls standing in an open drawer, the coral one lifted as if being picked (the user chose it from
 four concepts, then from four refinements). `icon/make-icon.py` draws it on a 240 grid at 4x and saves the 96x96 launcher
 icon and the 240x240 `docs/icon.png`. Photos and looks are unchanged from 0.94 (same native code and LUTs).
+
+## 0.96: browsing shows the originals; the look only when asked
+
+Browsing All photos used to draw the current look on every photo as it came up (decode, LUT, glow map; grain left
+out). Old traces: about 0.5-0.65 s a photo on the a7R II when idle, up to 5-6 s for some, and 4-11 s on the a7 while
+converting. The user: browsing is scrolling the originals by design, and developing a frame should not be frictionless.
+Now moving to a photo shows the original (its embedded preview, no look), or the converted file if it is already done in
+the current look. Changing the look (wheel, menu, white balance, B&W filter) or Trash (original / look) draws the look:
+the original goes up at once with "Developing...", then the look replaces it. The look card and the quick review after
+a shot are unchanged. Not measured on the camera yet (create FILMDRAW/DEBUG.TXT for render times in TRACE.TXT).
+
+Portra skin (0.96): the user found Portra 400 skin leaning slightly yellow. The Portras turned skin 4 degrees towards
+yellow (skin_shift, from the 0.59 review's "pink-magenta in the cheeks"). Held-out against real scans (tune5.py, 16
+splits by photographer), less turn wins on all three: skin_shift 0 picked 13/16 (400), 16/16 (160), 15/16 (800); all-data
+score 400 0.294 -> 0.283, 160 0.439 -> 0.411, 800 0.368 -> 0.360. A warm_sat boost on top scored worse. Shipped at 1 (a
+hint of the review's fix kept) on Portra 160, 400 and 800; every other look byte-identical. charac.py character match for
+Portra 400 r +0.24 -> +0.27..0.35 (mid tones redder, as the real film). Indoors, White balance: Film keeps 65% of a warm
+light's cast by design (a daylight film under lamps), which reads more yellow than the camera's own balance.
+Checked after an outside review (swatches, Lab, turn 4 -> 1): deeper skin (Monk 7-8, deep browns) 3-5 degrees less
+yellow, chroma unchanged, still warmer than the camera (not ashy or pink); flushed and ruddy skin still less red and
+less saturated than the camera's (no beetroot); tungsten-lit and blue-shade skin move the same way; beige walls,
+olive-grey and taupe dE <= 0.1; wood (skin hue) dE 1.1-1.6. The bald-head frame's background moved dE 0.9 (median).
+Second review: light-to-medium skin (Monk 3-6) "ashy", both turns. Portra 400 does take chroma out there (Monk 6 Lab C
+27.9 -> 23.5, Monk 5 23.4 -> 14.7). Tried a narrow skin_sat (skin hues, luma 0.4-0.95, chroma 0.045-0.2, so neutrals and
+oranges untouched) at 1.15 / 1.3 / 1.45: held-out 0/16 on all three Portras, every step further from the real scans
+(real Portra keeps skin and yellows less saturated than ours already). Not shipped; assemble.py unchanged. The
+bald-head frame's background is a warm brown wall (Lab hue ~70, C ~18: skin hue, as Monk 7-8), so the turn moves it:
+turn 4 put it 7 degrees yellower than the camera, turn 1 4 degrees.

@@ -609,6 +609,22 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
         loading = true;
     }
 
+    /** 0.96: a look being drawn on the photo on screen (the original stays up meanwhile). */
+    private void showDeveloping() {
+        flash("Developing...", 0);
+        loading = true;
+    }
+
+    /**
+     * 0.96: moving between photos shows the original (or, if this photo is already converted in the current look, the
+     * converted file); the look is drawn only when it is changed, or with Trash (before/after). The user: browsing is
+     * scrolling the originals by design; developing a frame should not be frictionless.
+     */
+    private boolean originalFor(File p) {
+        File o = Photos.findOutput(p, look().tag);
+        return o == null || Photos.isHidden(o);
+    }
+
     /** Takes "Loading..." away (any other message stays for its time). */
     private void hideLoading() {
         if (!loading) return;
@@ -684,7 +700,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
             File o = Photos.findOutput(p, look().tag);
             boolean done = o != null && !Photos.isHidden(o);                 // a roll at the lab: not yet
             text = p.getName() + "  " + (photoIndex + 1) + "/" + photos.size()
-                    + (showOriginal ? "    ORIGINAL" : done ? "    showing the converted file" : "    preview")
+                    + (showOriginal ? "    original" : done ? "    showing the converted file" : "    preview")
                     + (helpVisible ? "\nLeft/Right" + (wheelIsIso() ? "/Wheel: photo   Up/Down: look" : ": photo   Wheel: look")
                                      + "   OK: convert   Trash: before/after   Fn: converted   PLAY: shoot" : "");
         }
@@ -1872,7 +1888,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
                         if (newest || photoIndex < 0 || photoIndex >= photos.size()) {
                             photoIndex = Math.max(0, photos.size() - 1);
                             lastDir = -1;
-                            showOriginal = false;
+                            showOriginal = !conv && !list.isEmpty() && originalFor(list.get(photoIndex));
                         }
                         if (say) setNote(conv ? "Converted photos (" + photos.size() + ")" : "All photos");
                         updateTexts();
@@ -1968,6 +1984,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
             previewLock.notify();
         }
         if (newPhoto && !cached) showLoading();
+        else if (!showConverted && !original && originalFor(photo)) showDeveloping();
     }
 
     // ---- converted view: small cache of decoded photos + neighbour pre-loading (preview thread)
@@ -2118,6 +2135,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
                 }
             }
             if (stale(gen)) return;
+            if (!original) postShow(toBitmap(src, photo), gen, false);   // 0.96: the original at once, the look over it
             int[] px = original ? src : withLook(photo, src, lk);
             if (px == null || stale(gen)) return;
             bmp = toBitmap(px, photo);
@@ -2126,11 +2144,15 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
     }
 
     /** Shows a rendered browse image on the UI thread, unless a newer request or mode change superseded it. */
-    private void postShow(final Bitmap show, final int gen) {
+    private void postShow(final Bitmap show, final int gen) { postShow(show, gen, true); }
+
+    /** last = false: an interim image (the original while the look is drawn); the message stays up. */
+    private void postShow(final Bitmap show, final int gen, final boolean last) {
         ui.post(new Runnable() {
             public void run() {
                 if (stale(gen) || !browsing) { show.recycle(); return; }
                 photoView.setImageBitmap(show);
+                if (!last) return;
                 loading = false;
                 ui.removeCallbacks(hideCentre);
                 centre.setVisibility(View.GONE);
@@ -2845,7 +2867,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
                 break;
             case M_WB:
                 wbMode = ((wbMode + dir) % WB_NAMES.length + WB_NAMES.length) % WB_NAMES.length;
-                if (browsing) requestPreview(false);          // the preview shows the film balance too
+                if (browsing) { showOriginal = false; requestPreview(false); }   // the preview shows the film balance too
                 break;
             case M_VF:
                 viewfinder = ((viewfinder + dir) % VF_NAMES.length + VF_NAMES.length) % VF_NAMES.length;
@@ -2858,7 +2880,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
             case M_BWF:
                 bwFilter = ((bwFilter + dir) % BwFilter.NAMES.length + BwFilter.NAMES.length) % BwFilter.NAMES.length;
                 updateTexts();                                // the top bar shows it on black and white looks
-                if (browsing) requestPreview(false);          // and the filter
+                if (browsing) { showOriginal = false; requestPreview(false); }   // and the filter
                 break;
             default:
                 return false;
@@ -3036,6 +3058,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
         current = looks.nav.get(index);
         Diag.trace("look " + look().id + (look().isFavourite() ? " (favourite)" : ""));
         hideReview();
+        if (browsing) showOriginal = false;                // a look chosen while browsing: draw it
         updateTexts();
         if (browsing) requestPreview(false);
         else {
@@ -3058,7 +3081,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
         if (i == photoIndex) return;
         lastDir = delta > 0 ? 1 : -1;
         photoIndex = i;
-        showOriginal = false;
+        showOriginal = !showConverted && originalFor(photos.get(i));
         updateTexts();
         requestPreview(true);
     }
