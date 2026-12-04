@@ -60,6 +60,7 @@ Check the download first: `SHA256SUMS.txt` lists the APK's checksum.
 | C1 | JPEG size in the app: M / S / L, with your camera's megapixels | |
 | EV dial (a7R II) | Exposure compensation follows the dial | |
 | C2 | Grain: Auto (per look) / Off / Low / Medium / High | Same |
+| C3 | Press: next focus mode. Hold (about half a second): the camera's focus magnifier, then hold again for the closer step and again for off; the arrows move around while magnified. In MF and DMF, turning the focus ring also opens it, and it closes 2 s after you stop | Zoom in (about 2.5x) on the centre; the arrows move around, C3 again zooms out. Changing photo zooms out |
 | OK | Choose a look; OK again (or half-press) when done. It also ends by itself after 8 s | Convert this photo (converted photos: show / hide help) |
 | Trash | **Controls**: the list below, with Move focus point first | All photos: the original / the look. Converted photos: delete (asks first; only the converted copy, never the original) |
 | PLAY | Your converted photos, newest first (Fn: all photos). Not in Film mode | Back to shooting (or half-press) |

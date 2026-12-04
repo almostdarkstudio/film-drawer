@@ -67,6 +67,18 @@ public class CameraEx {
         void onChanged(FocusAreaInfos infos, CameraEx camera);
     }
 
+    /** Live view magnifier (focus check). Level 100 = first step, 200 = second; position -1000..1000 from the centre. */
+    public interface PreviewMagnificationListener {
+        void onChanged(boolean enabled, int magFactor, int magLevel, android.util.Pair coords, CameraEx camera);
+        void onInfoUpdated(boolean enabled, android.util.Pair coords, CameraEx camera);
+    }
+
+    public void setPreviewMagnification(int level, android.util.Pair position) { throw new RuntimeException("stub"); }
+
+    public void stopPreviewMagnification() { throw new RuntimeException("stub"); }
+
+    public void setPreviewMagnificationListener(PreviewMagnificationListener l) { throw new RuntimeException("stub"); }
+
     public FocusAreaInfos[] getFocusAreaInfos(int previewAspect) { throw new RuntimeException("stub"); }
 
     public void setAutoFocusDoneListener(AutoFocusDoneListener l) { throw new RuntimeException("stub"); }

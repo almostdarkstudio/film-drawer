@@ -76,6 +76,36 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
     private static final String[] GRAIN_NAMES = {"Auto", "Off", "Low", "Medium", "High"};
     private static final int[] GRAIN_VALUES = {-1, 0, 25, 50, 80};
     private static final int K_C2 = 623;
+    /** 0.97: C3 (588, found by the user) zooms the browse view: ~2.5x from the camera's 1616x1080 embedded preview. */
+    private static final int K_C3 = 588;
+    /** 0.97: the lens focus ring, reported by the user from the DEBUG.TXT key note. In MF and DMF, turning it opens the
+     *  magnifier as the camera's own MF Assist does (the user: on the camera's screen it does; in the app it did not);
+     *  it closes MF_ASSIST_MS after the ring stops. */
+    private static final int K_FOCUS_RING = 655;
+    private static final int MF_ASSIST_MS = 2000;
+    private boolean magAuto;                             // opened by the ring: closes by itself
+    private long ringCheckedAt;
+    private final Runnable mfAssistOff = new Runnable() {
+        public void run() { if (magAuto) setMagnifier(0); }
+    };
+    private static final int ZOOM_W = 1616, ZOOM_H = 1080, ZOOM_VIEW_W = 640, ZOOM_VIEW_H = 427;
+    private boolean zoomed;
+    /** 0.97: shoot mode, C3: the camera's own live view magnifier (CameraEx.setPreviewMagnification, as LegacyLenses
+     *  uses it). Level 0 = off, 100 = first step, 200 = second; position in -1000..1000 from the centre. */
+    private int magLevel, magX, magY;
+    private float magFactor;                             // as the camera reports it (a7R II: ~5.9 and ~11.7)
+    /** Shoot mode, C3 (the user's choice): a press cycles the focus modes, held ~0.5 s it steps the magnifier. */
+    private boolean c3Held;
+    private final Runnable c3Hold = new Runnable() {
+        public void run() {
+            c3Held = true;
+            if (!browsing && !picking && !menuOpen) cycleMagnifier();
+        }
+    };
+    private volatile float zoomU = 0.5f, zoomV = 0.5f;   // centre of the zoomed view, 0..1 of the upright photo
+    private boolean panOnly;                             // the next request only moves the zoomed view
+    private String zoomKey;                              // what zoomPx is (preview thread; under previewLock)
+    private int[] zoomPx;                                // [w, h, argb...] the whole photo at zoom size, as shown
     private int grainIndex;
 
     private int grainFor(Looks.Look lk) {
@@ -542,6 +572,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
 
     private void startPick() {
         if (filmLocked("The film")) return;
+        setMagnifier(0);
         hideHelp.run();
         picking = true;
         showLookCard();
@@ -683,7 +714,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
             text = helpVisible
                     ? "Film Drawer " + appVersion + "  (free, MIT licence)\n"
                       + (roll != null && roll.on() ? rollStatus() + "\n"
-                         : "OK: look" + (wheelIsIso() ? "   Wheel: ISO" : "") + "   Fn: base   C1: size   C2: grain\n")
+                         : "OK: look" + (wheelIsIso() ? "   Wheel: ISO" : "") + "   Fn: base   C1: size   C2: grain   C3: focus (hold: magnifier)\n")
                       + (dialIndex == 1 ? "Front: shutter/EV   Rear: aperture" : "Front: aperture   Rear: shutter/EV") + "   Trash: controls" + (roll != null && roll.on() ? "" : "   PLAY: photos") + "   MENU"
                     : helpHint ? "Film Drawer " + appVersion + SEP + "OK: look" : null;
         } else if (listing) {
@@ -694,15 +725,17 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
         } else if (showConverted) {
             File p = photos.get(photoIndex);
             text = p.getParentFile().getName() + "/" + p.getName() + "  " + (photoIndex + 1) + "/" + photos.size()
-                    + (helpVisible ? "\nLeft/Right/Wheel: photo   Trash: delete   C1: send to phone   Fn: all photos   PLAY: shoot" : "");
+                    + (zoomed ? "    ZOOM  arrows: move  C3: back" : "")
+                    + (helpVisible ? "\nLeft/Right/Wheel: photo   Trash: delete   C1: send to phone   C3: zoom   Fn: all photos   PLAY: shoot" : "");
         } else {
             File p = photos.get(photoIndex);
             File o = Photos.findOutput(p, look().tag);
             boolean done = o != null && !Photos.isHidden(o);                 // a roll at the lab: not yet
             text = p.getName() + "  " + (photoIndex + 1) + "/" + photos.size()
                     + (showOriginal ? "    original" : done ? "    showing the converted file" : "    preview")
+                    + (zoomed ? "    ZOOM  arrows: move  C3: back" : "")
                     + (helpVisible ? "\nLeft/Right" + (wheelIsIso() ? "/Wheel: photo   Up/Down: look" : ": photo   Wheel: look")
-                                     + "   OK: convert   Trash: before/after   Fn: converted   PLAY: shoot" : "");
+                                     + "   OK: convert   Trash: before/after   C3: zoom   Fn: converted   PLAY: shoot" : "");
         }
         if (text == null) {
             bottom.setVisibility(View.GONE);
@@ -761,6 +794,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
         clearLiveFailure();
         boolean wasBrowsing = browsing;
         browsing = false;
+        setZoom(false);
         showOriginal = false;
         reviewing = false;
         photoView.setVisibility(View.GONE);
@@ -824,6 +858,15 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
             applyAppFocus();
             if (liveTries == 0) startLiveView(); else ui.post(startLiveLater);
             focus.open(camera);
+            magLevel = 0;
+            try {
+                camera.setPreviewMagnificationListener(new CameraEx.PreviewMagnificationListener() {
+                    public void onChanged(final boolean on, final int factor, final int level, android.util.Pair c, CameraEx cam) {
+                        ui.post(new Runnable() { public void run() { magnifierChanged(on, factor, level); } });
+                    }
+                    public void onInfoUpdated(boolean on, android.util.Pair c, CameraEx cam) {}
+                });
+            } catch (Throwable t) { Diag.trace("magnifier listener: " + t); }
             Controls.dump(camera);
             applyEvDial(false);                            // match the EV dial's position
         } catch (Throwable t) {
@@ -1175,6 +1218,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
         liveStarted = false;
         if (camera == null) return;
         if (aeLocked) setAeLock(false);                    // never leave exposure locked
+        setMagnifier(0);
         endMoveSpot();
         focus.close();
         // The quality on its own, last: with RAW the camera may not report a JPEG size to check.
@@ -1727,6 +1771,75 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
     private final Runnable traceWbLater = new Runnable() { public void run() { traceWb("after"); } };
     private final Runnable traceWbNow = new Runnable() { public void run() { traceWb("shutter"); } };
 
+    /** The focus ring turned (shoot mode): MF Assist. */
+    private void focusRingTurned() {
+        if (browsing || picking || menuOpen || camera == null || liveTries > 0) return;
+        if (magLevel != 0) {                               // already magnified: by the ring, keep it open a little longer
+            if (magAuto) { ui.removeCallbacks(mfAssistOff); ui.postDelayed(mfAssistOff, MF_ASSIST_MS); }
+            return;
+        }
+        long now = System.currentTimeMillis();
+        if (now - ringCheckedAt < 300) return;             // a turn sends many events: read the focus mode now and then
+        ringCheckedAt = now;
+        String m = currentFocusMode();
+        if (!"manual".equals(m) && !"dmf".equals(m)) return;
+        setMagnifier(100);
+        if (magLevel != 0) {
+            magAuto = true;
+            ui.removeCallbacks(mfAssistOff);
+            ui.postDelayed(mfAssistOff, MF_ASSIST_MS);
+        }
+    }
+
+    /** C3 in shoot mode: magnifier off -> first step -> second step -> off. */
+    private void cycleMagnifier() {
+        if (camera == null || liveTries > 0) return;
+        magAuto = false;                                   // chosen with C3: stays until C3 closes it
+        ui.removeCallbacks(mfAssistOff);
+        setMagnifier(magLevel == 0 ? 100 : magLevel == 100 ? 200 : 0);
+    }
+
+    private void setMagnifier(int level) {
+        if (camera == null) { magLevel = 0; return; }
+        if (level == magLevel) return;
+        try {
+            if (level == 0) {
+                magAuto = false;
+                ui.removeCallbacks(mfAssistOff);
+                camera.stopPreviewMagnification();
+                magX = magY = 0;
+                setNote("Magnifier off");
+            } else {
+                camera.setPreviewMagnification(level, new android.util.Pair<Integer, Integer>(magX, magY));
+            }
+            magLevel = level;
+            Diag.trace("magnifier " + level);
+        } catch (Throwable t) {
+            magLevel = 0;
+            Diag.trace("magnifier failed " + t);
+            if (level != 0) setNote("Magnifier not available");
+        }
+    }
+
+    private void magnifierChanged(boolean on, int factor, int level) {
+        Diag.trace("magnifier changed " + on + " x" + factor + " level " + level);
+        if (!on) { magLevel = 0; magFactor = 0; magX = magY = 0; magAuto = false; ui.removeCallbacks(mfAssistOff); return; }
+        magFactor = factor / 100f;
+        if (level == 100 || level == 200) magLevel = level;
+        setNote(String.format(java.util.Locale.US, "Magnifier %.1fx", magFactor) + SEP + "arrows: move" + SEP
+                + (magLevel == 200 ? "C3: off" : "C3: closer"));
+    }
+
+    private void panMagnifier(int dx, int dy) {
+        float f = magFactor > 1 ? magFactor : magLevel == 200 ? 11.7f : 5.9f;
+        int max = 1000 - (int) (1000f / f), step = (int) (500f / f);
+        magX = Math.max(-max, Math.min(max, magX + dx * step));
+        magY = Math.max(-max, Math.min(max, magY + dy * step));
+        try {
+            camera.setPreviewMagnification(magLevel, new android.util.Pair<Integer, Integer>(magX, magY));
+        } catch (Throwable t) { Diag.trace("magnifier move failed " + t); }
+    }
+
     private void shutterPressed() {
         if (camera == null || liveTries > 0) return;
         long t0 = System.currentTimeMillis();
@@ -1905,6 +2018,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
     private boolean showConverted;
 
     private void toggleConverted() {
+        if (zoomed) setZoom(false);
         showConverted = !showConverted;
         Diag.trace("browse " + (showConverted ? "converted" : "all photos"));
         loadPhotos(true, false, true);                    // newest
@@ -1960,6 +2074,9 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
         final File photo = photos.get(photoIndex);
         final Looks.Look lk = look();
         final boolean original = showOriginal;
+        final boolean zoom = zoomed;
+        final boolean pan = panOnly;
+        panOnly = false;
         // Converted view: the neighbours to pre-load next, the direction of travel first.
         final File ahead = showConverted ? neighbour(lastDir) : null;
         final File behind = showConverted ? neighbour(-lastDir) : null;
@@ -1971,7 +2088,8 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
             prefetchTask = null;
             previewRequest = new Runnable() {
                 public void run() {
-                    renderPreview(photo, lk, original, gen);
+                    if (zoom) renderZoom(photo, lk, original, gen);
+                    else renderPreview(photo, lk, original, gen);
                     if (ahead != null || behind != null) {
                         synchronized (previewLock) {
                             if (gen == previewGen) prefetchTask = new Runnable() {
@@ -1983,8 +2101,10 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
             };
             previewLock.notify();
         }
+        if (pan) return;                                   // the zoomed image is ready: just a new crop of it
         if (newPhoto && !cached) showLoading();
         else if (!showConverted && !original && originalFor(photo)) showDeveloping();
+        else if (zoom) showLoading();
     }
 
     // ---- converted view: small cache of decoded photos + neighbour pre-loading (preview thread)
@@ -2141,6 +2261,77 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
             bmp = toBitmap(px, photo);
         }
         postShow(bmp, gen);
+    }
+
+    /**
+     * 0.97: the zoomed browse view (C3). The photo at ZOOM_W x ZOOM_H (from the camera's embedded preview; converted files
+     * have none, so a 1/4-scale decode), in the look as the normal view would show it, kept whole so the arrows only crop.
+     */
+    private void renderZoom(File photo, Looks.Look lk, boolean original, final int gen) {
+        File shown = photo;
+        boolean look = false;
+        if (!showConverted) {
+            File out = Photos.findOutput(photo, lk.tag);
+            if (!original && out != null && !Photos.isHidden(out)) shown = out;   // the converted file itself
+            else look = !original;
+        }
+        String key = shown.getAbsolutePath() + (look ? "|" + lk.id + "|" + wbMode + "|" + bwFilter : "|as is");
+        int[] full;
+        synchronized (previewLock) { full = key.equals(zoomKey) ? zoomPx : null; }
+        if (full == null) {
+            synchronized (previewLock) { zoomPx = null; zoomKey = null; }   // free the last one before decoding
+            int[] src;
+            try {
+                src = Native.preview(shown.getAbsolutePath(), ZOOM_W, ZOOM_H);
+                if (src == null) { if (!stale(gen)) postFlash("Cannot read " + shown.getName()); return; }
+                if (stale(gen)) return;
+                full = look ? withLook(photo, src, lk) : src;
+            } catch (OutOfMemoryError e) {
+                if (!stale(gen)) postFlash("Not enough memory to zoom");
+                return;
+            }
+            if (full == null || stale(gen)) return;
+            synchronized (previewLock) { zoomPx = full; zoomKey = key; }
+        }
+        postShow(toBitmap(zoomCrop(full, shown), shown), gen);
+    }
+
+    /** The part of `full` (stored orientation) under the zoomed view, centred on zoomU/zoomV of the upright photo. */
+    private int[] zoomCrop(int[] full, File oriented) {
+        int w = full[0], h = full[1], rot = 0;
+        try {
+            int o = new ExifInterface(oriented.getAbsolutePath()).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1);
+            rot = o == 6 ? 90 : o == 3 ? 180 : o == 8 ? 270 : 0;
+        } catch (Exception ignored) {
+        }
+        boolean side = rot == 90 || rot == 270;
+        int dw = side ? h : w, dh = side ? w : h;                    // upright size
+        int vw = Math.min(dw, ZOOM_VIEW_W), vh = Math.min(dh, ZOOM_VIEW_H);
+        int dx = Math.max(0, Math.min(dw - vw, Math.round(zoomU * dw - vw / 2f)));
+        int dy = Math.max(0, Math.min(dh - vh, Math.round(zoomV * dh - vh / 2f)));
+        int x0, y0, cw, ch;                                          // the same rectangle in stored coordinates
+        if (rot == 90) { x0 = dy; y0 = dw - dx - vw; cw = vh; ch = vw; }
+        else if (rot == 180) { x0 = dw - dx - vw; y0 = dh - dy - vh; cw = vw; ch = vh; }
+        else if (rot == 270) { x0 = dh - dy - vh; y0 = dx; cw = vh; ch = vw; }
+        else { x0 = dx; y0 = dy; cw = vw; ch = vh; }
+        int[] c = new int[2 + cw * ch];
+        c[0] = cw;
+        c[1] = ch;
+        for (int y = 0; y < ch; y++) System.arraycopy(full, 2 + (y0 + y) * w + x0, c, 2 + y * cw, cw);
+        return c;
+    }
+
+    private void setZoom(boolean on) {
+        zoomed = on;
+        zoomU = zoomV = 0.5f;
+        if (!on) synchronized (previewLock) { zoomPx = null; zoomKey = null; }
+    }
+
+    private void panZoom(int dx, int dy) {
+        zoomU = Math.max(0f, Math.min(1f, zoomU + dx * 0.125f));
+        zoomV = Math.max(0f, Math.min(1f, zoomV + dy * 0.125f));
+        panOnly = true;
+        requestPreview(false);
     }
 
     /** Shows a rendered browse image on the UI thread, unless a newer request or mode change superseded it. */
@@ -2604,6 +2795,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
 
     private void openMenu() {
         Diag.trace("menu open");
+        setMagnifier(0);
         menuDirect = false;
         hideReview();
         hideCardNow();
@@ -3081,6 +3273,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
         if (i == photoIndex) return;
         lastDir = delta > 0 ? 1 : -1;
         photoIndex = i;
+        if (zoomed) setZoom(false);
         showOriginal = !showConverted && originalFor(photos.get(i));
         updateTexts();
         requestPreview(true);
@@ -3126,7 +3319,21 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
         // Before, the wheel and the front dial still changed the look while browsing (the setting only covered shooting):
         // turning the wheel to scroll photos, as on the camera's own playback, changed the stock "at random" for the
         // next shots (a reviewer: "I disabled the back dial ... but it still happens"). Looks are then on Up/Down only.
+        if (browsing && zoomed) {                            // 0.97: zoomed: the arrows move the view
+            int sc = event.getScanCode();
+            if (sc == K_UP || sc == K_DOWN || sc == K_LEFT || sc == K_RIGHT) {
+                panZoom(sc == K_LEFT ? -1 : sc == K_RIGHT ? 1 : 0, sc == K_UP ? -1 : sc == K_DOWN ? 1 : 0);
+                return true;
+            }
+        }
         boolean conv = browsing && (showConverted || wheelIsIso());
+        if (!browsing && magLevel != 0 && camera != null) {   // 0.97: magnified: the arrows move the view
+            int sc = event.getScanCode();
+            if (sc == K_UP || sc == K_DOWN || sc == K_LEFT || sc == K_RIGHT) {
+                panMagnifier(sc == K_LEFT ? -1 : sc == K_RIGHT ? 1 : 0, sc == K_UP ? -1 : sc == K_DOWN ? 1 : 0);
+                return true;
+            }
+        }
         if (!browsing) {
             int sc = event.getScanCode();
             boolean step = sc == K_UP || sc == K_DOWN || sc == K_LEFT || sc == K_RIGHT || isWheel(sc);
@@ -3207,8 +3414,18 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
             case K_S2:
                 if (!browsing && event.getRepeatCount() == 0) shutterPressed();
                 return true;
+            case K_C3:
+                if (!browsing && event.getRepeatCount() == 0) {   // shoot mode: held = magnifier (key-up: press = focus)
+                    c3Held = false;
+                    ui.removeCallbacks(c3Hold);
+                    ui.postDelayed(c3Hold, 500);
+                }
+                return true;
             case K_ENTER: case K_PLAY: case K_MENU: case K_DELETE: case K_SK2: case K_FN: case K_C1: case K_C2:
                 return true;   // handled on key-up
+            case K_FOCUS_RING:
+                focusRingTurned();                               // MF / DMF: MF Assist
+                return super.onKeyDown(keyCode, event);         // the ring still focuses as the camera's own
             default:
                 // Unknown control: show its code so the dial mapping can be corrected after a try.
                 // 0.22: always shown (corner note), to learn the EV dial / AF-MF button codes on the a7R II.
@@ -3251,6 +3468,17 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
                 else if (browsing) convertCurrent();
                 else if (picking) endPick();                     // 0.92: OK chooses a look (help: MENU > Controls)
                 else startPick();
+                return true;
+            case K_C3:
+                if (browsing && !listing && photos != null && !photos.isEmpty()) {   // 0.97: zoom in / out
+                    setZoom(!zoomed);
+                    updateTexts();
+                    requestPreview(false);
+                } else if (!browsing) {
+                    ui.removeCallbacks(c3Hold);
+                    if (!c3Held && !picking) { setMagnifier(0); cycleFocus(1); }   // a press: next focus mode
+                    c3Held = false;
+                }
                 return true;
             case K_FN:
                 if (browsing) toggleConverted();                 // all photos <-> converted

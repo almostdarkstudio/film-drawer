@@ -1540,3 +1540,24 @@ oranges untouched) at 1.15 / 1.3 / 1.45: held-out 0/16 on all three Portras, eve
 (real Portra keeps skin and yellows less saturated than ours already). Not shipped; assemble.py unchanged. The
 bald-head frame's background is a warm brown wall (Lab hue ~70, C ~18: skin hue, as Monk 7-8), so the turn moves it:
 turn 4 put it 7 degrees yellower than the camera, turn 1 4 degrees.
+
+## 0.97: C3 zooms the browse view
+
+The user's idea; C3's scan code (588) found by the user on the camera. In browse (all photos and converted), C3
+zooms in on the centre: the photo is decoded at 1616x1080 (the camera's embedded preview; converted files have none, so a
+1/4-scale decode), put through the look as the normal view would show it (LUT, glow; no grain, as before), kept whole,
+and a 640x427 window of it shown: about 2.5x. The arrows move the window by an eighth of the photo (Up/Down no longer
+change the look and Left/Right no longer the photo while zoomed); the wheel still changes the look, in the zoomed view.
+Changing photo, Fn, PLAY or leaving browse zooms out. Portrait photos: the window is worked out on the upright photo and
+mapped back to the stored orientation. Not 100%: a full-size crop would need the whole JPEG decoded (seconds).
+
+Shoot mode, C3 (the user's choice of press / hold): a press cycles the focus modes (as MENU > Controls > Focus); held
+about half a second it steps the camera's own live view magnifier: off -> level 100 -> 200 -> off (a7R II about 5.9x and
+11.7x; the factor comes from the camera's PreviewMagnificationListener). The arrows move the magnified area (position
+-1000..1000 from the centre, steps of 500/factor, limited to 1000 - 1000/factor, as LegacyLenses does). The API
+(CameraEx.setPreviewMagnification / stopPreviewMagnification, in OpenMemories-Framework's stubs) is used by other
+PlayMemories apps (LegacyLenses, AstroILCE); not yet tried in this app on the camera. The magnifier is switched off when
+choosing a look, opening the menu, changing focus mode with C3 and when the camera is closed.
+Focus ring (655, found by the user): with DEBUG.TXT it showed as an unknown control while focusing; now known. In MF and
+DMF, turning it opens the magnifier at the first step, as the camera's own MF Assist (the user: the camera's screen does,
+the app did not); it closes 2 s after the ring stops. A magnifier opened with C3 stays until C3 closes it.
