@@ -29,7 +29,7 @@ several looks have changed: see the [releases](../../releases).
   **Almost Dark**, in Cinema, is the studio's own low-light look, Vision3 500T as it looks once graded for a film:
   shadows that fall away into black while the subject keeps its light, golden lamplight, soft highlights and a faint warm glow round bright lamps at night. By day it is balanced as if through an 85 filter, as tungsten film is on a film set, so skin stays warm.
 - Shoot inside the app, with the exposure in red as on an old rangefinder's LEDs. The conversion runs in
-  the background (about 20-40 s per photo at JPEG size M on an a7R II, CineStill 800T the longest). When it is done,
+  the background (about 20 s to a minute per photo on an a7R II: see [Why it takes time](#why-it-takes-time)). When it is done,
   "Developed" and the film's name show for a moment. A quick review of each photo in its look is in Controls (off by default).
 - **The film's own white balance** (Sony a7R II): each look of a film with a fixed balance shows it as a lab scan of that
   film looked, so under lamps Gold goes golden, Portra amber with peach skin and a Polaroid deep amber, and CineStill 800T
@@ -119,7 +119,7 @@ we have only used Windows. On a Mac, close anything that may grab the camera fir
 updater, service mode, `updatershell`, `serviceshell` or Zadig drivers, and those can change more than an app does.
 
 **What to expect:** there is no live film preview. You shoot as usual, and the camera renders the photo in the background:
-about 20-40 s at JPEG size M on an a7R II, a minute or more at 24 MP on an original a7. Rendering uses battery, so carry a
+about 20 s to a minute at JPEG size M on an a7R II, a minute or more at 24 MP on an original a7 ([why](#why-it-takes-time)). Rendering uses battery, so carry a
 spare. A smaller JPEG size (C1) is quicker.
 
 ## Controls
@@ -193,6 +193,29 @@ to RAW only, the app shoots RAW+JPEG while it is open. It saves your own setting
 them back when you leave the app with MENU > Exit application, or the next time you open it if the
 camera was switched off. Please check your settings the first time. Choose
 "Camera settings" (Fn) to leave your Creative Style alone. RAW files are never affected.
+
+## Why it takes time
+The camera makes its own JPEGs in an instant because it has a dedicated image processor for it. Apps can't use that
+processor. Film Drawer runs on the small general-purpose one that also runs the menus: four cores from 2015, without the
+number-crunching extensions a phone has. Per core it is roughly 50-80 times slower than a desktop PC, which does the same
+work in well under a second.
+
+For every photo, all 18 million pixels (JPEG size M) go through these steps:
+- **Read the photo back.** The camera's JPEG has to be unpacked again, and that can only be done on one core.
+- **The look**: the film's colour and tone, pixel by pixel.
+- **Grain**: made fresh for each photo, in each colour layer, at the size of that film's grain. This is the biggest
+  single step, because real grain is not a simple noise overlay.
+- **Glow** (CineStill 800T, "Almost Dark", Aerochrome and a few others): first a map of where the lights are, then the
+  glow spread around them. This is why those looks take longest, especially at night with many lamps.
+- **Save** a new full-quality JPEG, and a preview for the camera's screen.
+
+On an a7R II at JPEG size M, that comes to about 20-25 s for black and white and Ektachrome, 25-40 s for most colour
+looks, and 40-45 s for the looks with glow, up to a minute for a night shot full of lamps. Larger photos take longer,
+and JPEG size S is quicker.
+
+You don't have to wait: keep shooting, and photos queue and convert one after another. If you leave the app or the
+camera turns off, unfinished photos carry on the next time you open it. All that work uses battery, so carry a spare.
+Speed-ups are only kept if the photo comes out exactly the same: the look comes first.
 
 ## Known limits
 - **"Live view failed" (a7):** after viewing photos, the live view sometimes did not come back on an original a7. 0.48
