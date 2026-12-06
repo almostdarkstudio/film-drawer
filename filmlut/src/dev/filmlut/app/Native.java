@@ -57,6 +57,18 @@ public final class Native {
     public static native int[] preview(String path, int maxW, int maxH);
 
     /**
+     * 1.01, the zoomed view, kept in native memory: decodes `path` to fit maxW x maxH, applies `lut` (null: as is) and
+     * the glow (glow > 0, from glowPath, the original photo). Returns [w, h], or null. One image at a time.
+     */
+    public static native int[] zoomLoad(String path, int maxW, int maxH, byte[] lut, String glowPath, int glow);
+
+    /** A w x h rectangle at (x, y) of the zoomLoad image: [w, h, argb...], or null. */
+    public static native int[] zoomCrop(int x, int y, int w, int h);
+
+    /** Frees the zoomLoad image. */
+    public static native void zoomFree();
+
+    /**
      * Adds the glow (0..100) to a w x h ARGB preview of `path` (px[offset..]) that already has the look
      * `lut` applied, as the full conversion does: halation (map cached for the last photo), or for black
      * and white and colour infrared looks a bloom from their own bright areas. Preview thread only.

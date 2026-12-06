@@ -1651,3 +1651,22 @@ An outside review of a dusk-and-daylight set (little artificial light, so colour
   (the 1616x1080 zoom image). Not new (0.97 code, unchanged), but leaner now: the look is written over the decoded image
   instead of into a second ~7 MB copy, and if memory still runs out the browse cache (~4 MB) is dropped and it tries
   once more before the message (TRACE.TXT: "zoom out of memory, attempt n").
+
+## 1.01: zoom image in native memory; memory log
+
+- With DEBUG.TXT on the card the app writes FILMDRAW/MEM.TXT: a line every 10 s and at browse, shoot, zoom (start, done,
+  out of memory), each conversion (start, done) and leaving the app (with the session's peaks). Figures in KB: Java heap
+  used / its limit, bitmap memory (Android 2.3 counts it against the same limit), native heap (conversions), the
+  process's resident size and peak, the system's free and cached memory. To see how close browsing, zoom and conversions
+  come to the limits before changing the preview cache (4 converted previews, ~4.4 MB) or the zoom size (~7 MB).
+- First log (M photos, browse + ~20 zooms + 2 conversions): Java heap limit 24 MB; 4-7 MB shooting, 8-12 browsing,
+  18-20 zoomed (peak 20.3); native up to 25 MB (a conversion and a zoom decode at once), process peak 60 MB, the system
+  keeping 40-65 MB of cache throughout. Conversions on the PC: L 23 MB peak, M 11 MB (the previews and zoom are the same
+  size for any photo). Tried and dropped: keeping one ~7 MB zoom array for the whole browse session (Dalvik on Android
+  2.3 never compacts its heap); it left scrolling ~5 MB and previews failed with OutOfMemoryError while just scrolling.
+- The cause: the zoom image (1616 x 1080, ~7 MB) was a Java array, copied out of the native decode, of which only a
+  640 x 427 window is ever shown; with a look applied until 1.00 there were two. Next to the browse previews that reached
+  the 24 MB Java heap, and freeing and re-making 7 MB blocks leaves the never-compacted heap in pieces too small for the
+  next one. Now the zoom image stays in native memory (Native.zoomLoad: decode, LUT, glow, kept; zoomCrop: the window
+  shown, ~1 MB Java, on every pan; zoomFree on zooming out). Zoom costs ~1 MB of Java heap instead of 7-14, browsing
+  keeps the room it had before zoom existed, and the 1.00 retry is gone.

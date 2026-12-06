@@ -5,10 +5,15 @@
  *   static native void   cancel();
  *   static native int[]  preview(String path, int maxW, int maxH);  // [w, h, argb...] or null
  *   static native boolean lutArgb(int[] src, int[] dst, int offset, int count, byte[] lut);
+ *   static native int[]  zoomLoad(String path, int maxW, int maxH, byte[] lut, String glowPath, int glow); // [w, h]
+ *   static native int[]  zoomCrop(int x, int y, int w, int h);       // [w, h, argb...] or null
+ *   static native void   zoomFree();
  */
 #include <jni.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
+#include <pthread.h>
 #include "filmlut.h"
 
 #ifndef FILMLUT_JNI_CLASS
@@ -88,6 +93,97 @@ static jintArray j_preview(JNIEnv *env, jclass cls, jstring jpath, jint max_w, j
     }
     free(px);
     return res;
+}
+
+/* 1.01: the zoomed view's image (1616 x 1080, ~7 MB) lives here, in native memory, not in the Java heap. The camera's
+ * Java heap is 24 MB and never compacted: a 7 MB Java array per zoom (two with a look, until 1.00) next to the browse
+ * previews ran it out ("Not enough memory to zoom"). Native memory has room (conversions use up to ~25 MB of it). Java
+ * keeps only the 640 x 427 window it shows (~1 MB), cut here on every pan. One image at a time; the lock keeps a free
+ * from the UI thread off a crop on the preview thread. */
+static pthread_mutex_t g_zoom_lock = PTHREAD_MUTEX_INITIALIZER;
+static int *g_zoom;
+static int g_zoom_w, g_zoom_h;
+
+static void zoom_free_locked(void) { free(g_zoom); g_zoom = NULL; g_zoom_w = g_zoom_h = 0; }
+
+/* Decodes `path` to fit maxW x maxH, applies the LUT (if any) and the glow (strength > 0, worked out from glowPath, the
+ * original photo, as the normal preview does), keeps it. Returns [w, h], or null if it could not be read. */
+static jintArray j_zoom_load(JNIEnv *env, jclass cls, jstring jpath, jint max_w, jint max_h, jbyteArray jlut,
+                             jstring jglow_path, jint glow)
+{
+    char msg[256];
+    const char *path;
+    int w = 0, h = 0, *px;
+    jintArray res = NULL;
+    (void)cls;
+    pthread_mutex_lock(&g_zoom_lock);
+    zoom_free_locked();                       /* the last one goes before the next is decoded */
+    pthread_mutex_unlock(&g_zoom_lock);
+    path = (*env)->GetStringUTFChars(env, jpath, NULL);
+    px = filmlut_preview_abortable(path, max_w, max_h, &w, &h, msg, sizeof msg);
+    (*env)->ReleaseStringUTFChars(env, jpath, path);
+    if (!px) return NULL;
+    if (jlut) {
+        jsize len;
+        unsigned char *lutbuf = copy_bytes(env, jlut, &len);
+        lut3d lut;
+        int ok = lutbuf && filmlut_lut_init(&lut, lutbuf, (size_t)len);
+        if (ok) {
+            filmlut_lut_argb(&lut, px, px, (unsigned int)(w * h));   /* per pixel: in place is fine */
+            if (glow > 0 && jglow_path) {
+                const char *gp = (*env)->GetStringUTFChars(env, jglow_path, NULL);
+                if (gp) {
+                    filmlut_preview_halation(gp, px, w, h, glow, lutbuf, (size_t)len);
+                    (*env)->ReleaseStringUTFChars(env, jglow_path, gp);
+                }
+            }
+        }
+        free(lutbuf);
+        if (!ok) { free(px); return NULL; }
+    }
+    pthread_mutex_lock(&g_zoom_lock);
+    zoom_free_locked();
+    g_zoom = px; g_zoom_w = w; g_zoom_h = h;
+    pthread_mutex_unlock(&g_zoom_lock);
+    res = (*env)->NewIntArray(env, 2);
+    if (res) {
+        jint wh[2];
+        wh[0] = w; wh[1] = h;
+        (*env)->SetIntArrayRegion(env, res, 0, 2, wh);
+    }
+    return res;
+}
+
+/* The w x h rectangle at (x, y) of the kept image: [w, h, argb...], or null if there is none or it does not fit. */
+static jintArray j_zoom_crop(JNIEnv *env, jclass cls, jint x, jint y, jint w, jint h)
+{
+    jintArray res = NULL;
+    jint wh[2];
+    int r;
+    (void)cls;
+    if (w <= 0 || h <= 0 || x < 0 || y < 0) return NULL;
+    res = (*env)->NewIntArray(env, 2 + w * h);
+    if (!res) return NULL;                    /* OutOfMemoryError pending: the caller's catch reports it */
+    pthread_mutex_lock(&g_zoom_lock);
+    if (!g_zoom || x + w > g_zoom_w || y + h > g_zoom_h) {
+        pthread_mutex_unlock(&g_zoom_lock);
+        (*env)->DeleteLocalRef(env, res);
+        return NULL;
+    }
+    for (r = 0; r < h; r++)
+        (*env)->SetIntArrayRegion(env, res, 2 + r * w, w, (const jint *)g_zoom + (size_t)(y + r) * g_zoom_w + x);
+    pthread_mutex_unlock(&g_zoom_lock);
+    wh[0] = w; wh[1] = h;
+    (*env)->SetIntArrayRegion(env, res, 0, 2, wh);
+    return res;
+}
+
+static void j_zoom_free(JNIEnv *env, jclass cls)
+{
+    (void)env; (void)cls;
+    pthread_mutex_lock(&g_zoom_lock);
+    zoom_free_locked();
+    pthread_mutex_unlock(&g_zoom_lock);
 }
 
 static jboolean j_lut_argb(JNIEnv *env, jclass cls, jintArray jsrc, jintArray jdst, jint offset, jint count, jbyteArray jlut)
@@ -193,6 +289,9 @@ static const JNINativeMethod methods[] = {
     { "previewAbort", "()V",                                                     (void *)j_preview_abort },
     { "previewHalation", "(Ljava/lang/String;[IIIII[B)Z",                        (void *)j_preview_halation },
     { "lutArgb",  "([I[III[B)Z",                                                 (void *)j_lut_argb },
+    { "zoomLoad", "(Ljava/lang/String;II[BLjava/lang/String;I)[I",                (void *)j_zoom_load },
+    { "zoomCrop", "(IIII)[I",                                                    (void *)j_zoom_crop },
+    { "zoomFree", "()V",                                                         (void *)j_zoom_free },
 };
 
 JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved)

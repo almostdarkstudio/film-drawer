@@ -234,6 +234,7 @@ public final class JobQueue {
 
     /** The job's settings for the native code (before the halation map is started, and again before the conversion). */
     private static void setJob(Job job) {
+        Diag.mem("job start");
         Native.setGrain(job.grain);
         Native.setHalation(job.look.halation);
         Native.setGrainTop(job.look.grainTop);

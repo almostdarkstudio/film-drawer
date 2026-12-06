@@ -52,6 +52,66 @@ public final class Diag {
         }
     }
 
+    // ---- 1.01: memory log. With DEBUG.TXT on the card: FILMDRAW/MEM.TXT, a line every 10 s and at key moments
+    // (browse, shoot, zoom, each conversion, leaving the app). All figures KB: Java heap used / its limit (the zoom and
+    // previews live here), bitmaps (Android 2.3 counts their pixels against the same limit), native heap (conversions),
+    // the process's resident size and its peak, the system's free + cached memory.
+    private static long peakHeap, peakExt, peakNative;
+
+    private static long externalBytes() {
+        try {   // Android 2.3: dalvik.system.VMRuntime.getExternalBytesAllocated() (gone in 3.0; then -1)
+            Class<?> c = Class.forName("dalvik.system.VMRuntime");
+            Object rt = c.getMethod("getRuntime").invoke(null);
+            return ((Long) c.getMethod("getExternalBytesAllocated").invoke(rt)).longValue();
+        } catch (Throwable t) {
+            return -1;
+        }
+    }
+
+    /** "Name: value kB" fields of a /proc file, in kB; -1 where missing. */
+    private static long[] procKb(String path, String... names) {
+        long[] v = new long[names.length];
+        java.util.Arrays.fill(v, -1);
+        java.io.BufferedReader r = null;
+        try {
+            r = new java.io.BufferedReader(new java.io.FileReader(path), 2048);
+            for (String l; (l = r.readLine()) != null; )
+                for (int i = 0; i < names.length; i++)
+                    if (l.startsWith(names[i] + ":")) v[i] = Long.parseLong(l.replaceAll("[^0-9]", ""));
+        } catch (Throwable ignored) {
+        } finally {
+            try { if (r != null) r.close(); } catch (Throwable ignored) {}
+        }
+        return v;
+    }
+
+    public static String memLine() {
+        Runtime rt = Runtime.getRuntime();
+        long heap = (rt.totalMemory() - rt.freeMemory()) / 1024, max = rt.maxMemory() / 1024;
+        long ext = externalBytes() / 1024, nat = android.os.Debug.getNativeHeapAllocatedSize() / 1024;
+        long[] me = procKb("/proc/self/status", "VmRSS", "VmHWM");
+        long[] sys = procKb("/proc/meminfo", "MemFree", "Cached");
+        synchronized (ring) {
+            peakHeap = Math.max(peakHeap, heap); peakExt = Math.max(peakExt, ext); peakNative = Math.max(peakNative, nat);
+        }
+        return "heap " + heap + "/" + max + " bitmaps " + ext + " heap+bitmaps " + (heap + Math.max(ext, 0)) + " native " + nat
+                + " rss " + me[0] + " peak " + me[1] + " | sys free " + sys[0] + " cached " + sys[1];
+    }
+
+    /** One MEM.TXT line (verbose only); also into the event trace. */
+    public static void mem(String what) {
+        if (!verbose()) return;
+        String l = memLine();
+        trace("mem " + what + ": " + l);
+        long ms = System.currentTimeMillis() - T0;
+        write("MEM.TXT", String.format("%7.1f %-14s %s", ms / 1000.0, what, l));
+    }
+
+    /** Session peaks so far (for the line written when the app is left). */
+    public static String memPeaks() {
+        synchronized (ring) { return "peaks: heap " + peakHeap + " bitmaps " + peakExt + " native " + peakNative; }
+    }
+
     /** A problem worth reporting, with the recent events, always written: FILMDRAW/HANG.TXT. */
     static void report(String what) { write("HANG.TXT", what + "\n" + traceText()); }
 
@@ -232,9 +292,10 @@ public final class Diag {
             public void run() {
                 boolean hung = false;
                 long hungSince = 0;
-                for (;;) {
+                for (int tick = 0; ; tick++) {
                     ui.post(ping);
                     try { Thread.sleep(1000); } catch (InterruptedException e) { return; }
+                    if (tick % 10 == 9) mem("tick");
                     long last;
                     synchronized (pong) { last = pong[0]; }
                     long late = System.currentTimeMillis() - last;

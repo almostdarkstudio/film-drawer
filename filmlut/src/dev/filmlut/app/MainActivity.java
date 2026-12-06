@@ -104,8 +104,8 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
     };
     private volatile float zoomU = 0.5f, zoomV = 0.5f;   // centre of the zoomed view, 0..1 of the upright photo
     private boolean panOnly;                             // the next request only moves the zoomed view
-    private String zoomKey;                              // what zoomPx is (preview thread; under previewLock)
-    private int[] zoomPx;                                // [w, h, argb...] the whole photo at zoom size, as shown
+    private String zoomKey;                              // what the native zoom image is (preview thread; under previewLock)
+    private int[] zoomSize;                              // its [w, h] (1.01: the image itself is in native memory)
     private int grainIndex;
 
     private int grainFor(Looks.Look lk) {
@@ -307,6 +307,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
         Diag.trace("pause");
         if (sendOpen) { closeSend(); sendDirect = false; }   // 0.78: never leave the camera's network on
         if (deleteFile != null) closeDelete();
+        Diag.mem("pause " + Diag.memPeaks());
         Diag.dumpTrace("left the app (pause)");
         closeCamera();
         if (prefs != null) prefs.edit().putString("lookId", looks == null ? null : look().id).putBoolean("lookFav", looks != null && look().isFavourite()).remove("look").putInt("base", baseIndex).putInt("grain", grainIndex).remove("review").putInt("review2", reviewIndex)
@@ -786,6 +787,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
 
     private void enterShoot() {
         Diag.trace("enter shoot");
+        Diag.mem("shoot");
         synchronized (previewLock) { convCache.clear(); prefetchTask = null; previewRequest = null; previewGen++; }   // free ~4 MB of browse cache
         Native.previewAbort();         // a 24 MP decode takes seconds on an a7, just as the live view starts
         hideLoading();                 // left before the photo appeared: it never will now
@@ -1944,6 +1946,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
 
     private void enterBrowse() {
         Diag.trace("enter browse");
+        Diag.mem("browse");
         clearLiveFailure();
         closeCamera();
         live.setVisibility(View.INVISIBLE);        // drops the surface: the live view gets a new one, as when the app starts
@@ -2088,7 +2091,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
             prefetchTask = null;
             previewRequest = new Runnable() {
                 public void run() {
-                    if (zoom) renderZoom(photo, lk, original, gen);
+                    if (zoom) { Diag.mem("zoom start"); renderZoom(photo, lk, original, gen); Diag.mem("zoom done"); }
                     else renderPreview(photo, lk, original, gen);
                     if (ahead != null || behind != null) {
                         synchronized (previewLock) {
@@ -2182,12 +2185,9 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
 
     /** The look applied to a small decode: LUT, then halation (as the conversion; grain is left out
      *  for speed). Returns [w, h, argb...] or null. */
-    private int[] withLook(File photo, int[] src, Looks.Look lk) { return withLook(photo, src, lk, false); }
-
-    /** inPlace: the look is written over src (the LUT is per pixel), so the zoom needs one ~7 MB array, not two. */
-    private int[] withLook(File photo, int[] src, Looks.Look lk, boolean inPlace) {
+    private int[] withLook(File photo, int[] src, Looks.Look lk) {
         int w = src[0], h = src[1];
-        int[] px = inPlace ? src : new int[2 + w * h];
+        int[] px = new int[2 + w * h];
         px[0] = w;
         px[1] = h;
         byte[] lut;
@@ -2269,6 +2269,9 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
     /**
      * 0.97: the zoomed browse view (C3). The photo at ZOOM_W x ZOOM_H (from the camera's embedded preview; converted files
      * have none, so a 1/4-scale decode), in the look as the normal view would show it, kept whole so the arrows only crop.
+     * 1.01: kept in native memory (Native.zoomLoad); Java only gets the window shown (~1 MB). Until 1.00 the whole image
+     * was a ~7 MB Java array (two with a look applied), which ran the camera's 24 MB Java heap out next to the browse
+     * previews: "Not enough memory to zoom".
      */
     private void renderZoom(File photo, Looks.Look lk, boolean original, final int gen) {
         File shown = photo;
@@ -2279,37 +2282,29 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
             else look = !original;
         }
         String key = shown.getAbsolutePath() + (look ? "|" + lk.id + "|" + wbMode + "|" + bwFilter : "|as is");
-        int[] full;
-        synchronized (previewLock) { full = key.equals(zoomKey) ? zoomPx : null; }
-        if (full == null) {
-            synchronized (previewLock) { zoomPx = null; zoomKey = null; }   // free the last one before decoding
-            int[] src;
-            for (int attempt = 0; ; attempt++) {
-                try {
-                    src = Native.preview(shown.getAbsolutePath(), ZOOM_W, ZOOM_H);
-                    if (src == null) { if (!stale(gen)) postFlash("Cannot read " + shown.getName()); return; }
-                    if (stale(gen)) return;
-                    full = look ? withLook(photo, src, lk, true) : src;
-                    break;
-                } catch (OutOfMemoryError e) {
-                    // 1.00: once a ~7 MB block was not free (Delta 3200, browsing). Drop the browse cache (~4 MB) and
-                    // try again before giving up; the cached previews are simply decoded again when needed.
-                    src = null;
-                    Diag.trace("zoom out of memory, attempt " + attempt);
-                    if (attempt > 0) { if (!stale(gen)) postFlash("Not enough memory to zoom"); return; }
-                    synchronized (previewLock) { convCache.clear(); prefetchTask = null; }
-                    System.gc();
-                }
+        int[] size;
+        synchronized (previewLock) { size = key.equals(zoomKey) ? zoomSize : null; }
+        if (size == null) {
+            synchronized (previewLock) { zoomSize = null; zoomKey = null; }
+            byte[] lut = null;
+            if (look) {
+                try { lut = lutFor(photo, lk); } catch (Exception e) { postFlash("LUT: " + e); return; }
             }
-            if (full == null || stale(gen)) return;
-            synchronized (previewLock) { zoomPx = full; zoomKey = key; }
+            size = Native.zoomLoad(shown.getAbsolutePath(), ZOOM_W, ZOOM_H, lut, photo.getAbsolutePath(), look ? lk.halation : 0);
+            if (size == null) { if (!stale(gen)) postFlash("Cannot read " + shown.getName()); return; }
+            if (!zoomed) { Native.zoomFree(); return; }   // zoomed out while it was decoding: do not keep it
+            synchronized (previewLock) { zoomSize = size; zoomKey = key; }
+            if (stale(gen)) return;
         }
-        postShow(toBitmap(zoomCrop(full, shown), shown), gen);
+        int[] c = zoomCrop(size, shown);
+        if (c == null || stale(gen)) return;
+        postShow(toBitmap(c, shown), gen);
     }
 
-    /** The part of `full` (stored orientation) under the zoomed view, centred on zoomU/zoomV of the upright photo. */
-    private int[] zoomCrop(int[] full, File oriented) {
-        int w = full[0], h = full[1], rot = 0;
+    /** The part of the zoom image ([w, h] = size, stored orientation) under the zoomed view, centred on zoomU/zoomV of
+     *  the upright photo, cut from the native copy: [w, h, argb...] or null. */
+    private int[] zoomCrop(int[] size, File oriented) {
+        int w = size[0], h = size[1], rot = 0;
         try {
             int o = new ExifInterface(oriented.getAbsolutePath()).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1);
             rot = o == 6 ? 90 : o == 3 ? 180 : o == 8 ? 270 : 0;
@@ -2325,17 +2320,13 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
         else if (rot == 180) { x0 = dw - dx - vw; y0 = dh - dy - vh; cw = vw; ch = vh; }
         else if (rot == 270) { x0 = dh - dy - vh; y0 = dx; cw = vh; ch = vw; }
         else { x0 = dx; y0 = dy; cw = vw; ch = vh; }
-        int[] c = new int[2 + cw * ch];
-        c[0] = cw;
-        c[1] = ch;
-        for (int y = 0; y < ch; y++) System.arraycopy(full, 2 + (y0 + y) * w + x0, c, 2 + y * cw, cw);
-        return c;
+        return Native.zoomCrop(x0, y0, cw, ch);
     }
 
     private void setZoom(boolean on) {
         zoomed = on;
         zoomU = zoomV = 0.5f;
-        if (!on) synchronized (previewLock) { zoomPx = null; zoomKey = null; }
+        if (!on) { synchronized (previewLock) { zoomSize = null; zoomKey = null; } Native.zoomFree(); }
     }
 
     private void panZoom(int dx, int dy) {
@@ -3538,6 +3529,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
 
     public void onJobDone(final JobQueue.Job job, final String error, final long millis) {
         Diag.trace("job done " + job.in.getName() + " " + job.look.tag + " " + millis + " ms" + (error == null ? "" : " FAILED " + error));
+        Diag.mem("job done");
         synchronized (previewLock) { convCache.remove(job.out.getAbsolutePath()); }   // a redo replaces the file
         Photos.outputChanged(job.out);
         ui.post(new Runnable() {
