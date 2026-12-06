@@ -1,7 +1,7 @@
 portra400|P40|Portra 400|35|0|Kodak negative;Kodak|0|5500:65:60|100|0|Warm skin, soft contrast
 portra160|P16|Portra 160|20|0|Kodak negative;Kodak|0|5500:65:60|90|0|Gentle, natural skin, fine grain
 portra800|P80|Portra 800|60|0|Kodak negative;Kodak|0|5500:65:60|85|0|Warm and rich, for low light
-gold200|G20|Gold 200|35|0|Kodak negative;Kodak|0|5500:65|70|0|Golden, warm, nostalgic
+gold200|G20|Gold 200|42|0|Kodak negative;Kodak|0|5500:65|70|0|Golden, warm, nostalgic
 ultramax|UMX|UltraMax 400|45|0|Kodak negative;Kodak|0|5500:65|100|0|Punchy, warm everyday film
 colorplus|CP2|ColorPlus 200|40|0|Kodak negative;Kodak|0|5500:65|100|0|Warm, a little muted
 ektar100|EKT|Ektar 100|15|0|Kodak negative;Kodak|0|5500:65|0|0|Vivid colour, very fine grain
@@ -23,11 +23,11 @@ agfaultra|AGU|Agfa Ultra 100|25|0|Fuji & Agfa negative;Fuji|0|5500:65|100|0|Bold
 classicchrome|CCH|Classic Chrome|20|0|Fuji simulations;Sims|0|0|45|0|Fuji sim: muted, hard shadows
 classicneg|CNG|Classic Negative|30|0|Fuji simulations;Sims|0|0|80|0|Fuji sim: teal shadows, punchy
 kchrome64|K64|Kodachrome 64|20|0|Slide;Slide|0|5500:15|45|0|Slide: contrasty, rich reds
-e100|E10|Ektachrome E100|15|0|Slide;Slide|0|5500:15|30|0|Slide: clean, neutral, crisp
+e100|E10|Ektachrome E100|17|0|Slide;Slide|0|5500:15|30|0|Slide: clean, neutral, crisp
 ekta100vs|EVS|Ektachrome 100VS|20|0|Slide;Slide|0|5500:15|55|0|Slide: very saturated
-provia100f|PRV|Provia 100F|20|0|Slide;Slide|0|5500:15|0|0|Slide: true colour, crisp
-astia100f|AST|Astia 100F|20|0|Slide;Slide|0|5500:15|95|0|Slide: soft, kind to skin
-velvia50|V50|Velvia 50|15|0|Slide;Slide|0|5500:15|0|0|Slide: vivid greens and blues
+provia100f|PRV|Provia 100F|19|0|Slide;Slide|0|5500:15|0|0|Slide: true colour, crisp
+astia100f|AST|Astia 100F|14|0|Slide;Slide|0|5500:15|95|0|Slide: soft, kind to skin
+velvia50|V50|Velvia 50|18|0|Slide;Slide|0|5500:15|0|0|Slide: vivid greens and blues
 pola669|669|Polaroid 669|35|0|Instant;Instant|0|5500:15|85|0|Instant: soft, cool, faded
 sx70|SX7|Polaroid SX-70|35|0|Instant;Instant|0|5500:15|0|0|Instant: warm, dreamy pastels
 fp100c|FPC|Fuji FP-100C|26|0|Instant;Instant|0|5500:15|100|0|Instant: cool, clean colour

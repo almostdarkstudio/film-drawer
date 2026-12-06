@@ -56,7 +56,9 @@
 portra400   35   65  wb=5500:65:60  gtop=100
 portra160   20   60  wb=5500:65:60  gtop=90
 portra800   60   60  wb=5500:65:60  gtop=85
-gold200     35  wb=5500:65  gtop=70
+# Gold 200 grain 35 -> 42: Kodak PGI 44 vs Portra 400 37, and its real scans 1.12x Portra 400's mid-tone grain (51 vs 76 scans);
+# ours was 0.91x, now 1.10x (just short of the scans).
+gold200     42  wb=5500:65  gtop=70
 ultramax    45  wb=5500:65  gtop=100
 colorplus   40  wb=5500:65  gtop=100
 ektar100    15  wb=5500:65
@@ -89,12 +91,16 @@ agfaultra   25  wb=5500:65  gtop=100
 classicchrome 20  gtop=45
 classicneg  30  gtop=80
 ## Slide | Slide
+# Slide grain from the makers' diffuse RMS granularity (Fujifilm data guide; Kodak E-4000, E-55): Astia 7, Provia 8,
+# E100 8, Velvia 50 8 (9 before its 2007 recoat), Kodachrome 10. Ours (added mid-tone grain, 1024 px) was in the
+# reverse order (Astia grainiest, Velvia finest); set proportional to RMS at the same average: Astia 20 -> 14,
+# Provia 20 -> 19, E100 15 -> 17, Velvia 15 -> 18, Kodachrome 20 kept.
 kchrome64   20   75  wb=5500:15  gtop=45
-e100        15   55  wb=5500:15  gtop=30
+e100        17   55  wb=5500:15  gtop=30
 ekta100vs   20   80  wb=5500:15  gtop=55
-provia100f  20  wb=5500:15
-astia100f   20   70  wb=5500:15  gtop=95
-velvia50    15  wb=5500:15
+provia100f  19  wb=5500:15
+astia100f   14   70  wb=5500:15  gtop=95
+velvia50    18  wb=5500:15
 ## Instant | Instant
 pola669     35   75  wb=5500:15  gtop=85
 sx70        35  wb=5500:15

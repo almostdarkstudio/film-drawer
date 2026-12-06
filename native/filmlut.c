@@ -493,7 +493,8 @@ static inline int tri_noise(unsigned int x, unsigned int y, unsigned int seed)
 #define GR_COARSE_MONO 0      /* 0.71: 0 (0.70: 45, added low-frequency mottle: "plasma or cloud noise" on flat light areas) */
 #endif
 #ifndef GR_CW
-#define GR_CW 3         /* colour cells, in eighths of the shared ones */
+#define GR_CW 2         /* colour cells, in eighths of the shared ones (0.99: 3; real scans' colour mottle spreads wider: two pixels
+                           out, correlation 0.30 real, 0.12 at 3, 0.31 at 2) */
 #endif
 #ifndef GR_TAIL
 #define GR_TAIL 70        /* 0.58: 160; with the clumps it made white specks */
@@ -517,7 +518,8 @@ static inline int tri_noise(unsigned int x, unsigned int y, unsigned int seed)
 #define GR_W1_MONO 178          /* second octave (1/256) */
 #endif
 #ifndef GR_CLUMP2_MONO
-#define GR_CLUMP2_MONO 200      /* clump modulation (0.69: GR_CLUMP_MONO 620 on one octave; 0.70: 380) */
+#define GR_CLUMP2_MONO 1050     /* clump modulation (0.69: GR_CLUMP_MONO 620 on one octave; 0.70: 380; 0.72: 200). After 0.99: real grain
+                                   gathers in patches, excess kurtosis 0.4-0.6 in scans, ours 0.12 -> 0.34, strength +1% */
 #endif
 
 /* Cubic B-spline weights (1/1024) for a position 0..255 between two cells: smooth, no plateaus, no creases. */
@@ -616,7 +618,7 @@ static void grain_row_mono_ref(const lut3d *lut, unsigned char *px, unsigned int
 #define GR_W1_CBS 235
 #endif
 #ifndef GR_CLUMP_CBS
-#define GR_CLUMP_CBS 150
+#define GR_CLUMP_CBS 1000        /* after 0.99 (was 150): as GR_CLUMP2_MONO, kurtosis 0.12 -> 0.34, strength +1% */
 #endif
 #ifndef GR_CHROMA_CBS
 #define GR_CHROMA_CBS 32

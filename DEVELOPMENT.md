@@ -1616,3 +1616,38 @@ An outside review of a dusk-and-daylight set (little artificial light, so colour
   from reviews asking for texture in bright skies.
 - Walk frame DSC02454, 100% sky: 500T high-pass 0.67 -> 0.71 (gtop 50 -> 65 during testing), Pro 160NS 0.62 -> 0.66.
   LUTs byte-identical; only looks.txt field 9 changes. Scripts: scratch gtopm.py, allgtop.py, allgtop2.py.
+
+## 1.00: grain checked against the makers' grain figures and real scans; clumped grain; leaner zoom
+
+- Lab grain figures, no scanner involved: Fujifilm Professional Data Guide (AF3-207U) diffuse RMS granularity, Kodak
+  E-4000 (E100 RMS 8) and E-55 (Kodachrome 10), Kodak Print Grain Index (E-4040 Portra 160 28 / 400 37 / 800 48,
+  E-7022 Gold 200 44, Ektar <25; UltraMax 46 from secondary sources). Ours: added mid-tone grain at 1024 px, flat
+  patches, measured at grain 100 and scaled to each look's default (linear; the low-level readings were too noisy).
+- Slides were in reverse order (Astia 0.58 grainiest, Velvia 0.39 finest; published Astia 7, Provia 8, E100 8,
+  Velvia 50 8, Kodachrome 10). Set proportional to RMS at the same average: Astia 20 -> 14, Provia 20 -> 19,
+  E100 15 -> 17, Velvia 15 -> 18, Kodachrome 20 kept. 100VS left (no maker figure found).
+- Kodak negatives: order right except Gold 200 (PGI 44, ours 1.07) sitting under Portra 400 (PGI 37, ours 1.15);
+  UltraMax a little low, Portra 800 a little high. Gold 200 35 -> 42: its real scans agree (mid-tone grain 1.12x
+  Portra 400's, 51 vs 76 scans), so two independent sources; ours 0.91x -> 1.10x, just short of the scans. UltraMax not
+  changed (PGI from a secondary source puts it right; scans say heavier). Portra 800 not changed: PGI and scans both put
+  it ~1.3x Portra 400 against ours 1.8x, but it anchors the 0.70 review's 800T and Superia 1600 strengths.
+- Fuji negatives: RMS 3-4 for Pro 160NS, Reala, 400H and Superia 400 alike (7 for Superia 1600). RMS at density 1.0
+  does not show print graininess between speeds (why Kodak moved to PGI), so not used to flatten the 400s; Superia
+  1600 / 400 is 1.75 published, 1.96 ours, and Reala sits just above Pro 160NS (0.72 / 0.63) as published (4 / 3).
+- The grain's character against real scans (flattest 16 px patches at 1024 px; colour only against scans saved 4:4:4;
+  ours at grain 100 so the camera's own noise doesn't dominate). Matching: skew by tone, which layer is grainiest, colour
+  share in mid-tones, colour clump size at one pixel. Not matching: real grain gathers in patches (excess kurtosis
+  0.4-0.6 in every stock, colour and B&W; ours 0.12) and its colour mottle spreads wider (correlation two pixels out 0.30,
+  ours 0.12). The extra colour in our light tones is the camera's own noise (there with grain off), not the grain.
+- Engine: clumping GR_CLUMP_CBS 150 -> 1000, GR_CLUMP2_MONO 200 -> 1050 (kurtosis 0.12 -> 0.34, just short of the scans);
+  colour cells GR_CW 3 -> 2 (two pixels out 0.31). Strength +1% (colour and B&W), so no look's grain setting changes;
+  same cost (constants only). A stronger tail (GR_TAIL) reached the same kurtosis but made the grain 10-20% heavier.
+  Outside review of 100% sky crops (Portra 400, 800T, Superia 1600, HP5): strength within 3%, colour speckle 4-8% lower,
+  clumps more defined, "reads more like silver or dye grain and less like softened noise"; asked for a night check.
+  Night shadows (14 night / dusk / tungsten test frames, flat dark patches at 100%; 800T, Portra 400, Superia 1600,
+  500T): no blotches or patterning;
+  low-frequency colour down 4-12%, colour share down 3-12% (most on Superia 1600).
+- Zoom (C3, 0.97) once said "Not enough memory to zoom" on a Delta 3200 photo: the Java heap had no free ~7 MB block
+  (the 1616x1080 zoom image). Not new (0.97 code, unchanged), but leaner now: the look is written over the decoded image
+  instead of into a second ~7 MB copy, and if memory still runs out the browse cache (~4 MB) is dropped and it tries
+  once more before the message (TRACE.TXT: "zoom out of memory, attempt n").

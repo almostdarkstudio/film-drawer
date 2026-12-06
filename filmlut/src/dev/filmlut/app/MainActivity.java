@@ -2182,9 +2182,12 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
 
     /** The look applied to a small decode: LUT, then halation (as the conversion; grain is left out
      *  for speed). Returns [w, h, argb...] or null. */
-    private int[] withLook(File photo, int[] src, Looks.Look lk) {
+    private int[] withLook(File photo, int[] src, Looks.Look lk) { return withLook(photo, src, lk, false); }
+
+    /** inPlace: the look is written over src (the LUT is per pixel), so the zoom needs one ~7 MB array, not two. */
+    private int[] withLook(File photo, int[] src, Looks.Look lk, boolean inPlace) {
         int w = src[0], h = src[1];
-        int[] px = new int[2 + w * h];
+        int[] px = inPlace ? src : new int[2 + w * h];
         px[0] = w;
         px[1] = h;
         byte[] lut;
@@ -2281,14 +2284,22 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
         if (full == null) {
             synchronized (previewLock) { zoomPx = null; zoomKey = null; }   // free the last one before decoding
             int[] src;
-            try {
-                src = Native.preview(shown.getAbsolutePath(), ZOOM_W, ZOOM_H);
-                if (src == null) { if (!stale(gen)) postFlash("Cannot read " + shown.getName()); return; }
-                if (stale(gen)) return;
-                full = look ? withLook(photo, src, lk) : src;
-            } catch (OutOfMemoryError e) {
-                if (!stale(gen)) postFlash("Not enough memory to zoom");
-                return;
+            for (int attempt = 0; ; attempt++) {
+                try {
+                    src = Native.preview(shown.getAbsolutePath(), ZOOM_W, ZOOM_H);
+                    if (src == null) { if (!stale(gen)) postFlash("Cannot read " + shown.getName()); return; }
+                    if (stale(gen)) return;
+                    full = look ? withLook(photo, src, lk, true) : src;
+                    break;
+                } catch (OutOfMemoryError e) {
+                    // 1.00: once a ~7 MB block was not free (Delta 3200, browsing). Drop the browse cache (~4 MB) and
+                    // try again before giving up; the cached previews are simply decoded again when needed.
+                    src = null;
+                    Diag.trace("zoom out of memory, attempt " + attempt);
+                    if (attempt > 0) { if (!stale(gen)) postFlash("Not enough memory to zoom"); return; }
+                    synchronized (previewLock) { convCache.clear(); prefetchTask = null; }
+                    System.gc();
+                }
             }
             if (full == null || stale(gen)) return;
             synchronized (previewLock) { zoomPx = full; zoomKey = key; }
