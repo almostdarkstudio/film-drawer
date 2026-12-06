@@ -2,8 +2,8 @@
 <!-- Film Drawer for the a7R II: shoot with a film look, converted in the background; or browse and convert. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="dev.filmlut.app"
-    android:versionCode="107"
-    android:versionName="0.98">
+    android:versionCode="108"
+    android:versionName="0.99">
 
     <uses-sdk android:minSdkVersion="10" android:targetSdkVersion="10" />
 

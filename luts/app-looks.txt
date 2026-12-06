@@ -47,57 +47,63 @@
 # 0.79: real scans keep about half their shadow grain in light tones (grain clump the same there, so not scanner
 # noise); these three kept ~30%. Portra 400 and UltraMax gtop 100 (outside review: "a perfectly smooth light patch is
 # one of the quieter signs of a digital file"), Gold 200 50 (matches its scans; an earlier review wanted it fine).
+# 0.99: gtop for every colour look from its real scans: the share of grain kept in light (140-200) and pale (200-240)
+# tones against the mids, measured at grain 100 (1024 px, flat patches, added grain only) for gtop 0 / 50 / 100, set
+# for ~0.9 of the scans' light share (a great scan, not a scan: scans exaggerate grain), lower where the pale share
+# would pass ~1.2 of the scans'. Reviewed settings kept (Portra 400, UltraMax, 800T, Superia 1600); Gold 200 70 (the user asked to raise it; 85 reached the scans, 70 stops short).
+# Without scans: Classic Chrome as Kodachrome, Classic Negative as Superia 400, Almost Dark as 500T.
 ## Kodak negative | Kodak
 portra400   35   65  wb=5500:65:60  gtop=100
-portra160   20   60  wb=5500:65:60
-portra800   60   60  wb=5500:65:60
-gold200     35  wb=5500:65  gtop=50
+portra160   20   60  wb=5500:65:60  gtop=90
+portra800   60   60  wb=5500:65:60  gtop=85
+gold200     35  wb=5500:65  gtop=70
 ultramax    45  wb=5500:65  gtop=100
-colorplus   40  wb=5500:65
+colorplus   40  wb=5500:65  gtop=100
 ektar100    15  wb=5500:65
 ## Cinema | Cine
-almostdark  55  100  25  wb=3200:65:0:5500  gsize=115
+almostdark  55  100  25  wb=3200:65:0:5500  gtop=60  gsize=115
 # 0.93 500T 48 (was 35), light-tone grain 50: CineStill 800T is this same emulsion rated 2/3 stop faster, so 500T should be
 # a little finer than our 800T, not 0.58x it (flat grey: 0.97 vs 800T 1.68, under Portra 800 and level with C200). Now
 # 0.82x 800T in darks, mids and light tones alike. Its own scans were too small to measure grain on (3 usable).
-vision500t  48  wb=3200:65  gtop=50
-vision250d  30  wb=5500:65
+# 0.99 light-tone grain 50 -> 60 (see the 0.99 note at the top).
+vision500t  48  wb=3200:65  gtop=60
+vision250d  30  wb=5500:65  gtop=70
 cs800t      58   100  45   -1  wb=3200:65  gtop=100
 # 0.85: 50D halation 50 -> 40. Outside review: 50D glowed more than 800T (measured: the same light added as 800T at 45);
 # same mechanism (no remjet), but a slow, fine-grained stock should not outdo 800T. At 40 about 70% of 800T's glow.
-cs50d       20   100  40   -2  wb=5500:65
+cs50d       20   100  40   -2  wb=5500:65  gtop=20
 k2383       30   80
-eterna      30
+eterna      30  gtop=65
 ## Fuji & Agfa negative | Fuji
-fuji400h    45  wb=5500:65:60  gtop=80
-pro160ns    20  wb=5500:65
-reala100    25  wb=5500:65
-superia400  55   70  wb=5500:65:30
+fuji400h    45  wb=5500:65:60  gtop=100
+pro160ns    20  wb=5500:65  gtop=100
+reala100    25  wb=5500:65  gtop=40
+superia400  55   70  wb=5500:65:30  gtop=80
 superia1600 100  wb=5500:65:30  gtop=60  gsize=120
 # 0.93 C200 42 (was 35): lightest of all looks against its real scans (real/ours 6.2, typical ~2.2; 10 scans). Modest step.
-fujic200    42  wb=5500:65
+fujic200    42  wb=5500:65  gtop=100
 # 0.93 Vista 40 (was 35): light against its scans (real/ours 2.8, typical ~2.2; 10 scans). Modest step.
-vista200    40  wb=5500:65
-agfaultra   25  wb=5500:65
+vista200    40  wb=5500:65  gtop=80
+agfaultra   25  wb=5500:65  gtop=100
 ## Fuji simulations | Sims
-classicchrome 20
-classicneg  30
+classicchrome 20  gtop=45
+classicneg  30  gtop=80
 ## Slide | Slide
-kchrome64   20   75  wb=5500:15
-e100        15   55  wb=5500:15
-ekta100vs   20   80  wb=5500:15
+kchrome64   20   75  wb=5500:15  gtop=45
+e100        15   55  wb=5500:15  gtop=30
+ekta100vs   20   80  wb=5500:15  gtop=55
 provia100f  20  wb=5500:15
-astia100f   20   70  wb=5500:15
+astia100f   20   70  wb=5500:15  gtop=95
 velvia50    15  wb=5500:15
 ## Instant | Instant
-pola669     35   75  wb=5500:15
+pola669     35   75  wb=5500:15  gtop=85
 sx70        35  wb=5500:15
 # 0.93 FP-100C 26 (was 30): heavy against its scans (real/ours 1.2, typical ~2.2; 15 scans). Modest step.
-fp100c      26  wb=5500:15
+fp100c      26  wb=5500:15  gtop=100
 ## Specialty | Special
 # 0.93 Metropolis 38 (was 45): heavy against its scans (real/ours 1.2, typical ~2.2; 29 scans). Modest step.
-metropolis  38   85
-aerochrome  35   100  50
+metropolis  38   85  gtop=100
+aerochrome  35   100  50  gtop=45
 ## Black & white | B&W
 trix400     45
 # 0.93 HP5 70 (was 52), gtop 50: real HP5 scans are at least ~1.3x Tri-X's grain (flat-grey added grain was 1.15x, now 1.54x);

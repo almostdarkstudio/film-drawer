@@ -1594,3 +1594,25 @@ An outside review of a dusk-and-daylight set (little artificial light, so colour
   fitted to Fuji's datasheet in 0.93 (dark Velvia scans also reflect underexposure, as it was shot).
 - Grain on the walk's in-camera frames (100% sky crops): B&W right (Delta 3200 > HP5 > Tri-X); colour negatives nearly
   clean in pale skies (Portra 400 +0.5, 500T +0.8): the light-tone side finding of 2026-12-01 again; not acted on.
+
+## 0.99: light-tone grain for every look, from real scans
+
+- The walk's pale skies (above), measured by tone shape rather than level: the aim is a great scan, so the level stays
+  under real scans (scans exaggerate grain) and only the share of grain kept in light (140-200) and pale (200-240) tones
+  against the mids is compared. Real scans: total residual in the flattest 16 px patches at 1024 px; ours: added grain
+  (with minus without) on the own test frames, at grain 100 so low-grain looks measure cleanly (strength does not change
+  the shape), for gtop 0 / 50 / 100.
+- At the old settings most colour looks with the default fade kept 20-50% of the scans' light-tone share; looks with
+  gtop 80-100 were at 65-120%. Slides (Velvia, Provia) and Ektar already matched with gtop 0.
+- gtop set for ~0.9 of the scans' light share, lower where the pale share would pass ~1.2 of the scans' (Reala, Superia
+  400, Vista, Astia, Polaroid 669): Portra 160 90, Portra 800 85, ColorPlus 100, 500T 60, 250D 70, 50D 20, Eterna 65
+  (13 scans), 400H 80 -> 100, Pro 160NS 100, Reala 40, Superia 400 80, C200 100, Vista 80, Agfa Ultra 100, Kodachrome 45,
+  E100 30, 100VS 55, Astia 95, Polaroid 669 85, FP-100C 100, Metropolis 100, Aerochrome 45.
+- Without scans of film: Classic Chrome as Kodachrome (45), Classic Negative as Superia 400 (80), Almost Dark as 500T (60).
+- Gold 200 50 -> 70 (the user; an earlier review had wanted it fine). Rechecked: real light / pale share 0.53 / 0.29
+  (resampled 90%: 0.43-0.70 / 0.22-0.35); at default grain 35, 85 gave 0.52 / 0.30 (at the scans), 70 0.48 / 0.28;
+  added grain in light tones 0.38 -> 0.45, mids unchanged. Kept: Portra 400, UltraMax, 800T (100),
+  Superia 1600 (60). Black and white not changed: right in light tones; HP5 and Delta 3200 keep ~1.8x the scans' pale share,
+  from reviews asking for texture in bright skies.
+- Walk frame DSC02454, 100% sky: 500T high-pass 0.67 -> 0.71 (gtop 50 -> 65 during testing), Pro 160NS 0.62 -> 0.66.
+  LUTs byte-identical; only looks.txt field 9 changes. Scripts: scratch gtopm.py, allgtop.py, allgtop2.py.
