@@ -60,8 +60,9 @@ def smoothstep(e0, e1, x):
     return t * t * (3 - 2 * t)
 
 
-def grade(c):
-    """0.73: the graded-for-film step (see the top). c: RGB 0..1, the look before it."""
+def grade(c, src=None):
+    """0.73: the graded-for-film step (see the top). c: RGB 0..1, the look before it; src: the camera colours (the LUT's
+    input grid, RGB 0..1), used by the violet guard (0.98) to tell a dusk cast from a real purple."""
     L = (c @ W)[..., None]
     # 0.74: the shadows fall off into black; the subject keeps its light. A toe from the floor (fl) to k: slope s0 at
     # the floor rising to 1 at k (cubic Hermite), nothing above k. Camera grey 16 / 32 / 48 / 64 / 96 -> 14 / 23 / 39 /
@@ -172,6 +173,23 @@ def grade(c):
     h = np.where(mx == r, ((g - b) / d) % 6, np.where(mx == g, (b - r) / d + 2, (r - g) / d + 4)) * 60
     s2 = (mx - mn) / np.maximum(mx, 1e-3)
     L = c @ W
+    # 0.98: dusk stone went purple (review of the engine house at last light: "the violet has spread into the stonework
+    # and the spoil heap ... keep the lavender in the sky, pull the magenta out of the midtones"). The camera already
+    # records dusk stone a little violet (Lab hue ~298); the darkening keeps its colour (chroma by the square root) and
+    # the split below adds blue, so it read stronger (chroma 10.9 -> 14.7). Pale-to-moderate blue-violets (hue ~240-320)
+    # in the dark and mid tones lose part of their colour first. Not pure blues (night skies ~215-232), not strong
+    # violets (purple lights), not bright tones (the lavender sky). Judged on the CAMERA's colour (src): the grade has
+    # already strengthened the cast by here, into the range of real purples. A dusk cast on stone comes in at
+    # saturation 0.18-0.30; real purple things (a painted wall, fabric) at 0.28-0.56 and keep their colour (test set).
+    s_in = s2
+    if src is not None:
+        smx, smn = src.max(-1), src.min(-1)
+        s_in = (smx - smn) / np.maximum(smx, 1e-3)
+    vio = (smoothstep(232, 250, h) * (1 - smoothstep(320, 340, h)) * (1 - smoothstep(.22, .32, s_in))
+           * smoothstep(.02, .08, L) * (1 - smoothstep(.30, .45, L)))
+    Lv = L[..., None]
+    c = Lv + (c - Lv) * (1 - VIOLET * vio)[..., None]
+    r, g, b = c[..., 0], c[..., 1], c[..., 2]
     hh = np.where(h > 180, h - 360, h)                                     # reds either side of 0
     warmish = smoothstep(.06, .20, s2) * smoothstep(-35, -15, hh) * (1 - smoothstep(65, 85, hh))
     band = smoothstep(.03, .12, L) * (1 - smoothstep(.20, .38, L))
@@ -181,6 +199,7 @@ def grade(c):
 
 AMBER = 0.7                             # how far dark yellows turn back to amber
 SPLIT = np.array([-.014, .004, .012])   # teal-green in the low mids (x255: R -3.6, G +1, B +3)
+VIOLET = 1.0                            # how much colour dark-to-mid blue-violets lose (0.98)
 
 
 def main(src, dst):
@@ -197,7 +216,11 @@ def main(src, dst):
 def grade_built(cube):
     """The 0.73 grade on the look as built (uint8 cube, after tweaks.txt; called by assemble.py). The grade comes last,
     after the floor tweak, as the shipped 0.73 asset was made; run once only (a second pass grades it twice)."""
-    out = np.clip(np.rint(grade(cube.astype(np.float64) / 255) * 255), 0, 255).astype(np.uint8)
+    n = cube.shape[0]
+    g = np.linspace(0, 1, n)
+    b_, g_, r_ = np.meshgrid(g, g, g, indexing="ij")                 # the cube is indexed [b][g][r] (assemble.py)
+    src = np.stack([r_, g_, b_], -1)
+    out = np.clip(np.rint(grade(cube.astype(np.float64) / 255, src) * 255), 0, 255).astype(np.uint8)
     step = max(int(np.abs(np.diff(out.astype(int), axis=a)).max()) for a in range(3))
     print(f"almostdark: graded (max grid step {step})")
     return out

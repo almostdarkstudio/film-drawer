@@ -1561,3 +1561,36 @@ choosing a look, opening the menu, changing focus mode with C3 and when the came
 Focus ring (655, found by the user): with DEBUG.TXT it showed as an unknown control while focusing; now known. In MF and
 DMF, turning it opens the magnifier at the first step, as the camera's own MF Assist (the user: the camera's screen does,
 the app did not); it closes 2 s after the ring stops. A magnifier opened with C3 stays until C3 closes it.
+
+## 0.98: Almost Dark stone at dusk, Pro 160NS against real scans
+
+An outside review of a dusk-and-daylight set (little artificial light, so colour and tone rather than halation).
+- Almost Dark: "the violet has spread into the stonework and the spoil heap ... keep the lavender in the sky, pull the
+  magenta out of the midtones". Measured on the engine house: the look adds no magenta (Lab a* unchanged) but blue (b*
+  -9.7 -> -13.8; chroma 10.9 -> 14.7), on stone the camera already records a little violet at dusk. The fixed Vision3
+  500T keeps that stone at the camera's colour (10.6); Almost Dark's own steps (darkening that keeps chroma, the 0.85
+  low-mid split) add the rest. 500T's 0.59 fixes (warm_sat, blue_sat) are not inherited on purpose: they make it worse
+  (18.9). New violet guard in almostdark.py (VIOLET 1.0): pale-to-moderate blue-violets (hue ~240-320), dark to mid
+  tones, lose their colour before the split, judged on the CAMERA's saturation (the LUT's input grid, passed to grade()):
+  a dusk cast comes in at 0.18-0.30, real purples (a painted wall, fabric) at 0.28-0.56 and keep theirs (a first version
+  judged after the grade and greyed a blue-hour wall). Wall 16.6 -> 13.0, spoil 10.4 -> 5.1; purples, skies, night
+  blues, skin and lamplit stone unchanged; test set: 8 of 54 frames untouched, the most a blue-hour wall going bluer.
+- Kodachrome 64 ("muted, cool-neutral, reads like Classic Chrome; needs warmth, density, contrast"): not changed. Kodak
+  E-55 (2009): layers neutral through the mids, the deepest shadows slightly cool, "reproduces subtle color naturally";
+  41 real scans: cooler and calmer than ours (mid R-G 1.5 vs 17, saturation 22.5 vs 27). 100% strength (from 75) lost
+  every held-out split (current picked 15/16) and dulled greens; contrast was already fitted to E-55 in 0.93. Against
+  Classic Chrome on the same photos it is warmer (mid R-G 17 vs 5), more saturated (27 vs 20) and darker in the shadows.
+- Pro 160NS ("the foreground grass has gone dark and teal ... 160NS keeps foliage lighter and minty"): 63 real scans
+  agreed in part: the airy lift too high and blue (blacks +16.8 against the average film, real +1.9; shadow B-G +5.4,
+  real -2.1), skies not cyan enough (blue hue -0.8 vs -10), greens too teal and muted (23.9 vs 29.3). Floor 14/16/19 ->
+  7/7/5 (still lifted: charcoal, as three reviews asked), bal_b 4 -> 1, blue_hue -14 -> -24, green_hue 18 -> 14,
+  green_sat 0.62 -> 0.80. Held-out better in 16/16 (0.520 -> 0.435; all data 0.437 -> 0.343); character r 0.50 -> 0.72.
+  The grass stays dark where the camera's frame is backlit and dark: a lift would need the upper-mid tweak (mid), which
+  leaves it alone, and the scans' mid-tones are already in range. Test set: deeper neutral blacks, skin unchanged.
+- Velvia 50 ("restrained ... could pass for Ektar; greens almost electric, denser shadows"): not changed. Its blues and
+  greens already sit at real Velvia's (38 vs 40, 40.7 vs 40.0); on the same photos it is far more saturated than Ektar
+  (35 vs 25.5, greens 41 vs 30.5). Stronger blues/greens: better in 7/16 held-out (noise). Real scans are cooler and
+  darker in the highlights, but the cool cast only closes with a grey tint (the 0.93 rule: not taken) and the tone was
+  fitted to Fuji's datasheet in 0.93 (dark Velvia scans also reflect underexposure, as it was shot).
+- Grain on the walk's in-camera frames (100% sky crops): B&W right (Delta 3200 > HP5 > Tri-X); colour negatives nearly
+  clean in pale skies (Portra 400 +0.5, 500T +0.8): the light-tone side finding of 2026-12-01 again; not acted on.
