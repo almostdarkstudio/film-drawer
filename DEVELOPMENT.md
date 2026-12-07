@@ -1687,3 +1687,21 @@ An outside review of a dusk-and-daylight set (little artificial light, so colour
   blue (no teal). Only vision500t.lut changed. The other negative looks without a turn re-checked: C200 0/16, Reala 2/16,
   Superia 400 0/16, Superia 1600 0/16, Gold 200 1/16, 400H 0/16, 250D 2/16; Agfa Ultra 9/16 but within 2.5 degrees of
   its scans: none changed.
+
+## 1.03: Almost Dark greens, from the photographer's edits of the 500T roll
+
+- Nine of the roll's frames as the photographer edited them (Luminar Neo, 1400 px), against the lab scans and against
+  Almost Dark from the camera's JPEG (`editdelta.py`; distributions, as edits are cropped). Judged as the target in
+  absolute terms (Almost Dark starts from the camera's JPEG, not from a scan).
+- Greens: every edited frame with foliage turned greens toward teal (+1 to +16 degrees, Lab hue ~130 by day, ~134 at
+  night); Almost Dark sat at ~115 / ~104. `green_hue` 10 (yellows, skin and greys stay): test-set lawns, cliffs and a
+  green dress go deeper blue-green; LUT smoothness unchanged (neighbour dE p99 11.7 -> 12.1). Only almostdark.lut changed.
+- Colour density a step down, a middle ground (the user: the look keeps its richness): `sat` 0.85 before the grade.
+  The edits' mid tones are much less saturated (Lab chroma 17 by day, 27 at night; Almost Dark 34 / 32), partly scene
+  mix (overcast Paris, green-lit night). Now night mids 32 -> 29 (edits 27), warm tones 35 -> 32 (28), day mids 34 -> 30,
+  skin 27 -> 25 (25); greens 23 -> 22 (`green_sat` to hold them barely moves them: the grade governs foliage). Test set:
+  stage purples, sunsets and amber interiors a step calmer, still dense. Smoothness p99 11.7 -> 11.2, grey tint 7.0 -> 6.3.
+- Not acted on: the edits' mid tones lean yellow-green rather than red-gold, and their low mids are a little less deep
+  (night p10 L 8.7 vs 3.7): scene mix, and against the Italy edits Almost Dark was tuned on.
+- Halation on the roll at 100%: no red or orange rim round any light (string bulbs, strip tube, door lamp, park lamps);
+  only a soft bloom in the light's own colour, 10-60 px at 3130 px wide, likely partly the lens. Vision3 500T's glow stays off.

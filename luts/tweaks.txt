@@ -69,7 +69,13 @@ trix400   shoulder=0.5  shoulder2=0.7  shoulder2_from=0.85
 hp5std    shoulder=0.5  shoulder2=0.7  shoulder2_from=0.85
 # 0.59: Almost Dark (our own look, from Vision3 500T) keeps deeper blacks than 500T, for punch, but no longer cool:
 # a small warm lift, black (7, 7, 10) -> (14, 11, 10); 500T is (21, 15, 14). Mids unchanged.
-almostdark   floor_r=7  floor_g=4  floor_b=0  floor_p=5
+# 1.03 candidate: foliage greens toward teal (green_hue 10). The photographer's own edits of nine frames from their
+# Vision3 500T roll put foliage at Lab hue ~130 (day) / ~134 (night); Almost Dark from the camera's JPEG sat at ~115 / ~104.
+# Every edited frame with foliage turned greens toward teal (+1 to +16 degrees). Yellows, skin and greys stay.
+# Colour density a step down (sat 0.85, before the grade): the edits' mid tones are less saturated (Lab chroma 17 by
+# day, 27 at night; Almost Dark 34 / 32). A middle ground, as the user asked (the look keeps its richness): night
+# mid tones 32 -> 29 (edits 27), warm tones 35 -> 32 (edits 28), day mids 34 -> 30, skin 27 -> 25 (edits 25).
+almostdark   floor_r=7  floor_g=4  floor_b=0  floor_p=5  green_hue=10  sat=0.85
 # 0.73: its grade (almostdark.py, applied after these tweaks) keeps deep shadows neutral and takes ~60% of this warmth out:
 # changing the floor here moves the shipped blacks less than half as far.
 # 0.59: Portra 400 against 37 openly licensed Portra 400 scans (Wikimedia Commons, 24 photographers) and an outside review
