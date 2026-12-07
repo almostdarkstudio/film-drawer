@@ -1670,3 +1670,20 @@ An outside review of a dusk-and-daylight set (little artificial light, so colour
   next one. Now the zoom image stays in native memory (Native.zoomLoad: decode, LUT, glow, kept; zoomCrop: the window
   shown, ~1 MB Java, on every pan; zoomFree on zooming out). Zoom costs ~1 MB of Java heap instead of 7-14, browsing
   keeps the room it had before zoom existed, and the 1.00 retry is gone.
+
+## 1.02: Vision3 500T skies; the user's 500T roll re-checked
+
+- The user's own Vision3 500T roll (the 0.59 reference: 36 frames, Noritsu, lab-corrected) measured with the 1.00 tools.
+  Grain: real mid-tone grain over ours 4.18, as Portra 400 (4.28) and Gold 200 (4.21) against their web scans, so 500T's
+  grain 48 is right (`lvl500.py`). Light tones keep more grain in the roll (0.56 of mid, ours ~0.42) but scanner noise
+  in dense negative makes that an upper bound: not acted on. Halation: string-light bulbs clean, only a thin red line at
+  the leader's edge: glow stays off.
+- Colour (`owncharac.py`: the roll against the average film, each frame counted on its own, beside the web scans): the
+  roll and the web scans disagree on casts (lab corrections), agree that highlights are warmer than average (ours
+  already) and that blues sit nearer cyan.
+- Skies: the 0.93 film-skies turn skipped 500T because its web scans are mostly night; the roll is mostly daylight.
+  `blue_hue` -14 with `blue_hue_hi` 0.2 (Ektar's easing on deep blues): web scans' blue hue 206, ours 218 -> 209, better
+  in 13/16 held-out splits; green_sat 0.85 did nothing. Test set: skies lavender -> clean blue, blue stage light stays
+  blue (no teal). Only vision500t.lut changed. The other negative looks without a turn re-checked: C200 0/16, Reala 2/16,
+  Superia 400 0/16, Superia 1600 0/16, Gold 200 1/16, 400H 0/16, 250D 2/16; Agfa Ultra 9/16 but within 2.5 degrees of
+  its scans: none changed.

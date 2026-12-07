@@ -56,7 +56,10 @@ gold200   skin_shift=7  warm_sat=1.05  bal_r=7  bal_g=2  bal_b=-7  hi_r=9  hi_g=
 # 0.59: Vision3 500T against the user's own ECN-2 roll (36 frames, Noritsu) and an outside review: blacks were fully
 # crushed and cool (the scans keep lifted, slightly warm blacks: a floor kept to the blacks, floor_p 5, as p 3 paled the
 # skin); dusk skies dull (blue_sat; still less blue than CineStill); daylight skin a touch drained (warm_sat).
-vision500t   warm_sat=1.10  blue_sat=1.25  floor_r=11  floor_g=10  floor_b=7  floor_p=5
+# 1.02: blues turned toward cyan (blue_hue -14, eased off on deep blues as Ektar's): the 0.93 skies finding (colour
+# negatives' skies sit at HSV hue 200-208, the camera's 219) had not been applied here. Web scans: median blue hue 206,
+# ours 218 -> 209, better in 13/16 held-out splits; the user's roll above also sits toward cyan (-9 vs the average film).
+vision500t   warm_sat=1.10  blue_sat=1.25  floor_r=11  floor_g=10  floor_b=7  floor_p=5  blue_hue=-14  blue_hue_hi=0.2
 # 0.59: Tri-X and HP5 (the same curve) crowded the top of the range against white: sunlit fur at 206-238 in the camera's
 # JPEG came out at 232-250 with little texture (outside review: "clipped highlights ... reads as digital"). A longer
 # shoulder spreads it to 222-249; mid grey 147 -> 146.
