@@ -50,10 +50,13 @@ final class FilmBalance {
         double tFilm = filmK - SCALE_K;
         double mFinal = 1e6 / tFilm + share * (1e6 / tAwb - 1e6 / tFilm);       // mired: the lab's correction
         double tFinal = 1e6 / mFinal;
-        double[][] m = shift(tAwb, tFinal, redPush);
-        String note = String.format(java.util.Locale.US, "film balance: auto %.0f K -> %.0f K (film %d K, lab %.0f%%%s)",
+        double tint = tintOf(awb, tAwb);
+        double keep = (TINT_KEEP >= 0 ? TINT_KEEP : Math.min(1 - share, TINT_MAX)) * Math.max(tint, 0) * lampWeight(tAwb + SCALE_K)
+                * spikeWeight(tint);
+        double[][] m = shift(tAwb, tFinal, redPush, keep);
+        String note = String.format(java.util.Locale.US, "film balance: auto %.0f K -> %.0f K (film %d K, lab %.0f%%%s), tint %+.3f kept %+.3f",
                 tAwb + SCALE_K, tFinal + SCALE_K, filmK, share * 100,
-                redPush != 0 ? String.format(java.util.Locale.US, ", red %+.0f%%", redPush * 100) : "");
+                redPush != 0 ? String.format(java.util.Locale.US, ", red %+.0f%%", redPush * 100) : "", tint, keep);
         return new Result(fold(lut, m), note);
     }
 
@@ -158,11 +161,55 @@ final class FilmBalance {
         return best;
     }
 
-    /** Linear sRGB 3x3 taking a photo balanced for light `from` to one balanced for `to` (column vectors). */
-    static double[][] shift(double from, double to) { return shift(from, to, 0); }
+    /**
+     * 1.04: the green-magenta part of the camera's correction (off the black body line): + when auto took green out
+     * (fluorescent tubes, many LEDs and street lights), - when it added green. Film has no auto white balance, so a
+     * tube's green stays on it (the photographer's own 500T roll: a grey garage door under a tube scanned mint green,
+     * Lab chroma 17; the camera's JPEG of the same door 3). Log units, on G; the a7R II's daylight photos sit at -0.02
+     * against our line (the matrix's line, not the camera's), so that is zero.
+     */
+    static double tintOf(double[] awb, double tAwb) {
+        double[] k = mult(tAwb);
+        return (Math.log(awb[0] / k[0]) + Math.log(awb[2] / k[2])) / 2 - TINT_ZERO;
+    }
 
-    /** The same, the red channel's change raised to the power (1 + redPush). */
-    static double[][] shift(double from, double to, double redPush) {
+    private static final double TINT_ZERO = -0.02;
+    /** At most 60% of the lamp's green kept, Film (full) included: all of it turned tubes and street lamps plainly green
+     *  (outside review: "physically defensible, but most lab scans corrected some of it out"; 60% "believable for an
+     *  unfiltered 500T or 800T scan under old tubes"). Film (lab scan) keeps 35%. */
+    private static final double TINT_MAX = 0.6;
+
+    /**
+     * Only green, and only under lamps: auto also takes green out of grey daylight (an overcast December walk, 4500-6650
+     * K, kept: mint skies) and adds it at dusk and by a fire (kept: lavender walls); no common light is magenta. The
+     * green-lit night frames (tubes, LED canopies, car parks) read 3100-4200 K. Full at 4200 K, none from 5200 K.
+     */
+    static double spikeWeight(double tint) {
+        // Only green beyond auto's own guessing: under lamps auto also adds green (no lamp is magenta, so that side is all
+        // guesswork), up to 0.077 on 114 lamp-lit photos; the same spread on the green side is not a lamp. Warm indoor
+        // portraits sat at 0.04-0.09 (the review's question: tungsten or LED?); tubes, LED canopies and street lamps at
+        // 0.12-0.16. None up to 0.07, all from 0.12.
+        double t = Math.max(0, Math.min(1, (tint - 0.07) / 0.05));
+        return t * t * (3 - 2 * t);
+    }
+
+    static double lampWeight(double cameraK) {
+        double t = Math.max(0, Math.min(1, (5200 - cameraK) / 1000));
+        return t * t * (3 - 2 * t);
+    }
+    /** Test only (FilmBalanceTest -DtintKeep=): the share of the tint kept; -1 = as the kelvin (1 - share). */
+    static double TINT_KEEP = -1;
+
+    /** Linear sRGB 3x3 taking a photo balanced for light `from` to one balanced for `to` (column vectors). */
+    static double[][] shift(double from, double to) { return shift(from, to, 0, 0); }
+
+    static double[][] shift(double from, double to, double redPush) { return shift(from, to, redPush, 0); }
+
+    /**
+     * The same, the red channel's change raised to the power (1 + redPush), and `tint` (log, on G) of green put back
+     * (+) or taken out (-): the camera took it out by scaling R and B up against G, so R and B come down by it.
+     */
+    static double[][] shift(double from, double to, double redPush, double tint) {
         double[][] camRgb = mul(XYZ2CAM_7RM2, SRGB2XYZ);
         for (int i = 0; i < 3; i++) {                            // rows normalised to 1, as LibRaw does
             double s = camRgb[i][0] + camRgb[i][1] + camRgb[i][2];
@@ -171,7 +218,8 @@ final class FilmBalance {
         double[][] rgbCam = inv(camRgb);
         double[] a = mult(from), b = mult(to);
         // redPush: half more red, half less blue taken out: the cast turns towards amber at about the same strength
-        double[][] d = {{Math.pow(b[0] / a[0], 1 + redPush / 2), 0, 0}, {0, 1, 0}, {0, 0, Math.pow(b[2] / a[2], 1 - redPush / 2)}};
+        double t = Math.exp(-tint);
+        double[][] d = {{Math.pow(b[0] / a[0], 1 + redPush / 2) * t, 0, 0}, {0, 1, 0}, {0, 0, Math.pow(b[2] / a[2], 1 - redPush / 2) * t}};
         return mul(mul(rgbCam, d), camRgb);
     }
 

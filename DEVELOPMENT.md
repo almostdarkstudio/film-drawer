@@ -1705,3 +1705,44 @@ An outside review of a dusk-and-daylight set (little artificial light, so colour
   (night p10 L 8.7 vs 3.7): scene mix, and against the Italy edits Almost Dark was tuned on.
 - Halation on the roll at 100%: no red or orange rim round any light (string bulbs, strip tube, door lamp, park lamps);
   only a soft bloom in the light's own colour, 10-60 px at 3130 px wide, likely partly the lens. Vision3 500T's glow stays off.
+
+## 1.04: Film white balance keeps a lamp's green
+
+- The photographer's 500T scan of a grey garage door under a fluorescent tube came out mint green (Lab chroma 17, hue
+  136); the camera's JPEG of the same door is grey (chroma 3), and so were both looks. The camera's auto white balance
+  also takes out green-magenta casts (off the black-body line), and Film white balance only gave back the warm-cool part.
+- FilmBalance.tintOf: the camera's multipliers against the line at its own kelvin, on G (log; R and B residuals agree
+  within ~0.01 on 307 photos, so it is one axis). Zero is -0.02 (daylight's median; the DNG matrix's line, not Sony's).
+- Kept like the kelvin: (1 - share) of it, so Film (lab scan) 35%, Film (full) all of it. Only green and only under
+  lamps (`lampWeight`: full to 4200 K camera kelvin, none from 5200 K): auto also takes green out of grey daylight (an
+  overcast December walk, 4500-6650 K: kept, mint skies) and adds it at dusk and by a fire (kept: lavender walls, the
+  colour 0.93 and the violet guard removed); no common light is magenta. Exposure does not separate them (the walk was EV
+  4.7-8.7), kelvin does: green-lit night frames (tubes, LED canopies, car parks, street lamps) read 3100-4200 K.
+- Garage, 500T shutter chroma 2.4 -> 4.2 (35%) / 8.3 (all; the scan's 17 at twice the lightness), hue 104 -> 131-139
+  (scan 136); Almost Dark 3.1 -> 6.5 / 12.3, hue 144-151 (the photographer's edit 144). Warm indoor LED skin (01610,
+  01422) picks up 0.03 at 35% (barely visible; sallow at all kept). Test set: 37 of 54 byte-identical both ways; the
+  rest are lamp-lit. Shift is the same 3x3 folded into the LUT, no extra time.
+- Outside review: keep the gate (without it: mint overcast skies, periwinkle dusk, lavender wall by the fire); 35% the
+  default, 60% "the strongest sensible" (all of it turned the garage and street-lamp halos plainly green). TINT_MAX 0.6:
+  Film (full) keeps 60%. The ramp (smoothstep over 4200-5200 K) moves at most 0.15 of the weight per 100 K: 0.005 of
+  green at 35% on a strong +0.10 cast, so frames either side of the cut-off cannot differ visibly.
+- Skin: no photo on hand has a face under tubes; every face the gate reaches is under warm indoor bulbs (2850-3075 K,
+  probably LEDs, tint +0.04 to +0.09). Same skin pixels, green share alone: 35% turns skin 2-5 Lab degrees toward yellow
+  (a* -1 to -2, chroma unchanged), 60% 4-9 degrees (a* -2 to -3.5). Still open: a face under cool tubes, from the camera.
+- Second review: skin holds (patch R/G 197/138 -> 194/138 -> 192/138 at 0 / 35 / 60%), but were the warm portraits LED
+  or tungsten? Tungsten sits on the line, so any off-line correction there is auto guessing. Measured on 114 lamp-lit
+  photos: auto's magenta side (all guesswork, no lamp is magenta) reaches 0.077 (p90 0.067); the portraits sat at
+  0.037-0.086, inside that; tubes, LED canopies and street lamps at 0.12-0.16; beyond 0.08 only green (18 to 0).
+  `spikeWeight`: none up to 0.07, all from 0.12. The portraits now keep 0-0.007 (35%), the garage, petrol station and
+  street lamps unchanged (0.042-0.056). Cost: a weaker tube (pineapples DSC0033, 0.087) keeps 0.008. Test set: 47 of 54
+  photos byte-identical at each setting (was 37).
+- Cool-light faces (the second review's worst case): no a7R II original found (photo sites strip the maker note), so
+  public straight-from-camera JPEGs from another Sony body (a7 III: Shenzhen metro commuters under LED tubes, indoor
+  event portraits) were given a tube's reading as an a7R II would record it (4150 K, tint +0.136, inside the measured
+  0.12-0.16; the simulation reproduces the garage's real result within 50 K / 0.002). Face skin, Lab hue (a*):
+  Portra 400 none 52-64 -> 35% 59-72 (a* -2.5 to -3) -> 60% 64-78; Vision3 500T 44-65 -> 54-79 -> 61-87 (a* to 0.8 on
+  the palest face). 35% reads as a slightly cooler, less pink face, not green; 60% turns pale faces sallow-olive on 500T.
+  Only the camera-space multiplier is simulated; how skin renders under a tube's spiky spectrum is not.
+- Third review, on those renders: locked, 35% default and 60% cap. Each step takes 3-5 levels of red off faces and adds
+  about 1 of green (still pink-peach at 60%); the green lands in the neutrals (Portra's white wall 219/214/208 -> 212/214/
+  202 -> 206/213/198, mint at 60%; 500T's teal), the fluorescent-on-film look, right for Film (full).
