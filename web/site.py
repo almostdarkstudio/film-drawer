@@ -19,7 +19,7 @@ SITE = APP / "build" / "site"
 PAGES = ["index.html", "app.js", "worker.js", "_headers"]
 
 
-ENGINE_SOURCE = ["native/filmlut.c", "native/filmlut.h", "native/web/filmlut_wasm.c"]
+ENGINE_SOURCE = ["native/filmlut.c", "native/filmlut_balance.c", "native/filmlut.h", "native/web/filmlut_wasm.c"]
 
 
 def source_hash():

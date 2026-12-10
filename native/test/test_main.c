@@ -162,6 +162,29 @@ int main(int argc, char **argv)
                td, tl - td, te - tl, 100 * td / te, 100 * (tl - td) / te, 100 * (te - tl) / te);
         return 0;
     }
+    if (!strcmp(argv[1], "balance")) {
+        /* 1.05: filmlut_test balance <look.lut> <out dir> <film K> <share> <photo.jpg> ...  as luts/FilmBalanceTest.java
+         * (FILMLUT_REDPUSH = its -DredPush): <out dir>/<photo name>.lut and the same line per photo, to compare */
+        int i;
+        const char *rp = getenv("FILMLUT_REDPUSH");
+        lut = read_file(argv[2], &len);
+        for (i = 6; i < argc; i++) {
+            char note[256], name[512], path[1024];
+            int lv[3], have = filmlut_wb_levels(argv[i], lv);
+            const char *b = strrchr(argv[i], '/'), *b2 = strrchr(argv[i], '\\');
+            unsigned char *o;
+            char *dot;
+            double t0 = now();
+            if (b2 > b) b = b2;
+            snprintf(name, sizeof name, "%s", b ? b + 1 : argv[i]);
+            if ((dot = strstr(name, ".JPG"))) *dot = 0;
+            o = filmlut_film_balance(lut, len, argv[i], atoi(argv[4]), atof(argv[5]), rp ? atof(rp) : 0, note, sizeof note);
+            if (o) { FILE *f; snprintf(path, sizeof path, "%s/%s.lut", argv[3], name); f = fopen(path, "wb"); fwrite(o, 1, len, f); fclose(f); free(o); }
+            if (have) printf("%s  levels %d/%d/%d  %s  %.0f ms\n", name, lv[0], lv[1], lv[2], note[0] ? note : "null", (now() - t0) * 1000);
+            else printf("%s  levels none  %s  %.0f ms\n", name, note[0] ? note : "null", (now() - t0) * 1000);
+        }
+        return 0;
+    }
     if (!strcmp(argv[1], "preview")) {
         int w, h, *px, i;
         FILE *f;

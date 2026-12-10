@@ -18,7 +18,7 @@ $jpeg = "jcapimin jcapistd jccoefct jccolor jcdctmgr jchuff jcicc jcinit jcmainc
         "jcphuff jcprepct jcsample jctrans jdapimin jdapistd jdatadst jdatasrc jdcoefct jdcolor jddctmgr jdhuff jdicc " +
         "jdinput jdmainct jdmarker jdmaster jdmerge jdphuff jdpostct jdsample jdtrans jerror jfdctflt jfdctfst jfdctint " +
         "jidctflt jidctfst jidctint jidctred jquant1 jquant2 jutils jmemmgr jmemnobs jsimd_none"
-$srcs = @($jpeg -split ' ' | ForEach-Object { Join-Path $Jt "$_.c" }) + @("$Native\filmlut.c")
+$srcs = @($jpeg -split ' ' | ForEach-Object { Join-Path $Jt "$_.c" }) + @("$Native\filmlut.c", "$Native\filmlut_balance.c")
 $common = @("-O2", "-Wall", "-Wno-unused-but-set-variable", "-DNO_GETENV", "-DNO_PUTENV", "-pthread",
             "-I", "$Native\jpeg-config", "-I", $Jt, "-I", $Native,
             "-sALLOW_MEMORY_GROWTH=1", "-sMAXIMUM_MEMORY=2GB", "-sINITIAL_MEMORY=128MB", "-sPTHREAD_POOL_SIZE=8",
@@ -27,13 +27,13 @@ $common = @("-O2", "-Wall", "-Wno-unused-but-set-variable", "-DNO_GETENV", "-DNO
 # --- the browser build
 $Out = Join-Path $App "web\engine"
 New-Item -ItemType Directory -Force $Out | Out-Null
-$exports = "_fd_apply,_fd_preview,_fd_adobe_lut,_fd_message,_fd_free,_malloc,_free," +
+$exports = "_fd_apply,_fd_preview,_fd_adobe_lut,_fd_crop_window,_fd_film_balance,_fd_message,_fd_free,_malloc,_free," +
            "_filmlut_progress,_filmlut_cancel,_filmlut_stats,_filmlut_set_grain,_filmlut_set_grain_top," +
            "_filmlut_set_grain_size,_filmlut_set_crop,_filmlut_set_format,_filmlut_set_description," +
            "_filmlut_set_halation,_filmlut_set_scale,_filmlut_glow_start,_filmlut_glow_cancel,_filmlut_photo_ev"
 & $Emcc @common @srcs "$Web\filmlut_wasm.c" -o "$Out\filmlut.js" `
     -sMODULARIZE=1 -sEXPORT_ES6=1 -sEXPORT_NAME=FilmLut "-sENVIRONMENT=web,worker" `
-    "-sEXPORTED_FUNCTIONS=$exports" "-sEXPORTED_RUNTIME_METHODS=FS,ccall,cwrap,UTF8ToString,stringToUTF8,HEAPU8,HEAP32"
+    "-sEXPORTED_FUNCTIONS=$exports" "-sEXPORTED_RUNTIME_METHODS=FS,ccall,cwrap,UTF8ToString,stringToUTF8,HEAPU8,HEAP32,HEAPF32"
 if ($LASTEXITCODE -ne 0) { throw "emcc (browser) failed" }
 Write-Host "Built $Out\filmlut.js + filmlut.wasm"
 python (Join-Path $App "web\site.py") record

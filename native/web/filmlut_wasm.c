@@ -49,5 +49,26 @@ EMSCRIPTEN_KEEPALIVE unsigned char *fd_adobe_lut(const char *path, const unsigne
     return filmlut_is_adobe(path) ? filmlut_lut_adobe(lut, (size_t)lut_len) : NULL;
 }
 
+/* The crop for `format` (0..6) as [x, y, w, h] fractions of the stored image, in a static buffer. */
+EMSCRIPTEN_KEEPALIVE float *fd_crop_window(const char *path, int format)
+{
+    static float r[4];
+    filmlut_set_format(format);
+    filmlut_crop_window(path, &r[0], &r[1], &r[2], &r[3]);
+    return r;
+}
+
+/* Film white balance: the look for this photo (malloc'd, same length; free with fd_free), or NULL = the look as it
+ * is (no a7R II white balance in the photo, or the look keeps the camera's). mode: 1 Film (lab scan), 2 Film (full).
+ * wb, wb_share, wb_red, wb_day: looks.txt's white balance field. The note is left in fd_message. */
+EMSCRIPTEN_KEEPALIVE unsigned char *fd_film_balance(const char *path, const unsigned char *lut, int lut_len, int mode,
+                                                    int wb, int wb_share, int wb_red, int wb_day)
+{
+    g_msg[0] = 0;
+    if (mode <= 0 || wb <= 0) return NULL;
+    return filmlut_film_balance(lut, (size_t)lut_len, path, filmlut_film_k(path, wb, wb_day),
+                                mode == 1 ? wb_share / 100.0 : 0, wb_red / 100.0, g_msg, sizeof g_msg);
+}
+
 EMSCRIPTEN_KEEPALIVE const char *fd_message(void) { return g_msg; }
 EMSCRIPTEN_KEEPALIVE void fd_free(void *p) { free(p); }

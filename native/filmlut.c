@@ -2286,6 +2286,17 @@ static void crop_probe(const char *path, win_t *w)
     fclose(f);
 }
 
+/* 1.05: the part of the photo the next conversion keeps (the format and Frame lines set now), as fractions of the
+ * stored image: crop_probe's window, so a preview can show exactly what will be cut. 0 = all of it. */
+int filmlut_crop_window(const char *path, float *x, float *y, float *w, float *h)
+{
+    win_t wn;
+    crop_probe(path, &wn);
+    if (!wn.on) { *x = 0; *y = 0; *w = 1; *h = 1; return 0; }
+    *x = wn.efx; *w = wn.efw; *y = wn.fy; *h = wn.fh;
+    return 1;
+}
+
 /* RGB -> JPEG in memory (malloc'd), or NULL. */
 static unsigned char *encode_mem(const unsigned char *rgb, int w, int h, int quality, int h_samp, int v_samp, size_t *len)
 {

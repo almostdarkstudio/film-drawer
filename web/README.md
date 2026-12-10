@@ -7,6 +7,7 @@ Film Drawer's looks in a web browser, developed by the camera app's own engine (
 | Where | What |
 |---|---|
 | `native/filmlut.c` | the engine, shared with the camera app |
+| `native/filmlut_balance.c` | White balance: Film, shared (the camera app still uses its Java copy) |
 | `native/web/filmlut_wasm.c` | the browser bridge (the camera app's is `native/filmlut_jni.c`) |
 | `native/web/build-web.ps1` | builds `web/engine/` with Emscripten, and a Node build of the test harness |
 | `filmlut/assets/luts/` | the looks, shared with the camera app; copied into the site when it is built |
@@ -29,4 +30,4 @@ Cloudflare's build machines have no Emscripten, so the engine is committed as bu
 
 To check the engine, run `build/web-test/filmlut_test.js` under Node with the same arguments and `FILMLUT_*` settings as `filmlut_test.exe`. The two outputs must be identical.
 
-Not in the browser yet: Film white balance, the B&W filters and the daylight filter for tungsten looks. They are in the camera app's Java and will move into the shared engine.
+White balance: Film is `native/filmlut_balance.c`, a port of the camera app's `FilmBalance.java` and `Looks.filmK`. It was checked byte for byte against the Java (`filmlut_test balance`, the same arguments as `luts/FilmBalanceTest.java`). The camera app still runs the Java until it switches over. Not in the browser yet: the B&W filters (`BwFilter.java`).

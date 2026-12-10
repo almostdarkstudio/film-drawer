@@ -73,6 +73,9 @@ void filmlut_set_crop(int pct);
 void filmlut_glow_start(const char *path);   /* 0.90: start this photo's halation map now (after the setters); the next apply takes it */
 void filmlut_glow_cancel(void);              /* ... or drop it */
 void filmlut_set_format(int f);          /* 0.89: 0 35 mm, 1 4:3, 2 6x4.5, 3 6x6, 4 6x7, 5 6x9, 6 XPan */
+/* 1.05: the part of path the next conversion keeps (with the format and Frame lines set now), as fractions of the
+ * stored image (the preview's coordinates); 0 and the whole frame if it keeps it all. */
+int filmlut_crop_window(const char *path, float *x, float *y, float *w, float *h);
 void filmlut_set_description(const char *d);   /* 0.89: EXIF ImageDescription (the look), "" = leave */
 
 /* Halation (CineStill-style red-orange glow around bright highlights), 0 (off) .. 100.
@@ -94,5 +97,16 @@ void filmlut_force_serial(int on);
 
 /* Test only: single-threaded decode [+ LUT if l] [+ encode to out_path if set]. */
 int filmlut_bench(const char *in_path, const lut3d *l, const char *out_path, char *msg, size_t msglen);
+
+/* 1.05: White balance: Film (filmlut_balance.c, ported from the camera app's FilmBalance.java and Looks.filmK).
+ * filmlut_film_k: the film's balance for this photo: wb, or towards wb_day in daylight (tungsten looks; from EXIF EV).
+ * filmlut_film_balance: a malloc'd copy of the look (same length) with the film's cast put back, `share` of it taken
+ * out as a lab scan would (0 = Film (full)), red_push as looks.txt's third white balance field / 100; NULL when the
+ * photo has no a7R II as-shot white balance (the camera's is kept). note (optional) gets LOG.TXT's line.
+ * filmlut_wb_levels: the a7R II's as-shot R, G, B levels from the JPEG's maker note; 1 if found. */
+int filmlut_film_k(const char *path, int wb, int wb_day);
+unsigned char *filmlut_film_balance(const unsigned char *lut, size_t lut_len, const char *path, int film_k,
+                                    double share, double red_push, char *note, size_t note_len);
+int filmlut_wb_levels(const char *path, int lv[3]);
 
 #endif

@@ -9,7 +9,7 @@ $jpeg = "jcapimin jcapistd jccoefct jccolor jcdctmgr jchuff jcicc jcinit jcmainc
         "jcphuff jcprepct jcsample jctrans jdapimin jdapistd jdatadst jdatasrc jdcoefct jdcolor jddctmgr jdhuff jdicc " +
         "jdinput jdmainct jdmarker jdmaster jdmerge jdphuff jdpostct jdsample jdtrans jerror jfdctflt jfdctfst jfdctint " +
         "jidctflt jidctfst jidctint jidctred jquant1 jquant2 jutils jmemmgr jmemnobs jsimd_none"
-$srcs = @($jpeg -split ' ' | ForEach-Object { Join-Path $Jt "$_.c" }) + @("$Native\filmlut.c", "$PSScriptRoot\test_main.c")
+$srcs = @($jpeg -split ' ' | ForEach-Object { Join-Path $Jt "$_.c" }) + @("$Native\filmlut.c", "$Native\filmlut_balance.c", "$PSScriptRoot\test_main.c")
 & $Zig cc -target x86-windows-gnu -O2 -Wall -Wno-unused-but-set-variable -DNO_GETENV -DNO_PUTENV `
     -I "$Native\jpeg-config" -I $Jt -I $Native @srcs -o "$Out\filmlut_test.exe"
 if ($LASTEXITCODE -ne 0) { throw "zig cc failed" }
