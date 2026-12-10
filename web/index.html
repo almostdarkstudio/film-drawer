@@ -21,10 +21,27 @@
   .row { display: flex; justify-content: space-between; }
   .helper { color: var(--dim); font-size: 13px; min-height: 1.4em; }
   #status { color: var(--dim); font-size: 13px; white-space: pre-wrap; }
-  #stage { display: flex; align-items: center; justify-content: center; padding: 20px; position: relative; }
-  #stage canvas { max-width: 100%; max-height: calc(100vh - 100px); box-shadow: 0 0 0 1px var(--line); }
+  /* the photo stays on screen while the controls scroll */
+  #stage { display: flex; align-items: center; justify-content: center; padding: 20px; position: sticky; top: 0;
+           height: 100vh; height: 100svh; align-self: start; }
+  #stage canvas { max-width: 100%; max-height: 100%; box-shadow: 0 0 0 1px var(--line); }
+  @media (max-height: 500px) { header { padding: 6px 16px; } header h1 { font-size: 15px; } #stage { padding: 8px; } }
   #drop { color: var(--dim); text-align: center; border: 1px dashed var(--line); border-radius: 10px; padding: 60px 40px; }
   .private { color: var(--dim); font-size: 12px; margin-top: auto; }
+  /* phones: the photo full width on top, kept in view while the controls scroll under it */
+  @media (max-width: 760px) {
+    header { flex-wrap: wrap; gap: 2px 10px; padding: 10px 14px; }
+    header h1 { font-size: 17px; }
+    header span { font-size: 12px; }
+    main { display: flex; flex-direction: column; min-height: 0; }
+    #stage { order: -1; position: sticky; top: 0; z-index: 2; background: var(--bg); padding: 8px; height: auto;
+             align-self: stretch; border-bottom: 1px solid var(--line); }
+    #stage canvas { max-height: 46vh; max-height: 46svh; }
+    #drop { padding: 28px 16px; width: 100%; }
+    aside { border-right: 0; padding: 14px 16px 24px; gap: 14px; }
+    select, button, input[type=file] { padding: 10px 12px; font-size: 16px; }   /* 16 px: no zoom-in on iPhone */
+    button { padding: 14px; }
+  }
 </style>
 </head>
 <body>
