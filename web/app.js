@@ -111,7 +111,7 @@ function sliders() { $("grainv").textContent = $("grain").value; $("glowv").text
 async function open(file) {
   if (!file) return;
   if (!/jpe?g$/i.test(file.type) && !/\.jpe?g$/i.test(file.name)) { status("JPEG photos only, for now."); return; }
-  fileName = file.name; status("Reading " + file.name + "…");
+  fileName = file.name; $("done").hidden = true; status("Reading " + file.name + "…");
   try {
     const bytes = await file.arrayBuffer();
     await call({ op: "load", name: file.name, bytes }, [bytes]);
@@ -123,16 +123,26 @@ async function open(file) {
 
 async function develop() {
   const lk = look(), fmt = +$("format").value;
-  $("convert").disabled = true; status("Developing at full size…");
+  $("convert").disabled = true; $("done").hidden = true; status("Developing at full size…");
   try {
     const d = lk.name + (fmt ? ", " + FORMATS[fmt] : "");          // as the camera writes it (JobQueue.description)
     const r = await call({ op: "convert", look: await lookMsg(lk), wbMode: +$("wb").value, grain: +$("grain").value,
                            halation: +$("glow").value, format: fmt, description: d.slice(0, 31) });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([r.bytes], { type: "image/jpeg" }));
-    a.download = fileName.replace(/\.jpe?g$/i, "") + "-" + lk.id + ".jpg";
-    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
-    status(`Developed in ${r.secs.toFixed(1)} s: ${a.download}`);
+    const name = fileName.replace(/\.jpe?g$/i, "") + "-" + lk.id + ".jpg";
+    const out = new File([r.bytes], name, { type: "image/jpeg" });
+    const a = $("save");
+    if (a.href.startsWith("blob:")) URL.revokeObjectURL(a.href);
+    a.href = URL.createObjectURL(out); a.download = name;
+    // Phones: the share sheet (Save Image, Photos, AirDrop…). It must start from a tap, and the
+    // develop has used up the original one, so it gets its own button. Elsewhere: download as before.
+    const canShare = navigator.canShare && navigator.canShare({ files: [out] });
+    $("share").hidden = !canShare;
+    $("share").onclick = () => navigator.share({ files: [out] }).catch((e) => {
+      if (e.name !== "AbortError") status("Sharing failed: " + e.message + ". Use Save file instead.");
+    });
+    $("done").hidden = false;
+    if (!(canShare && matchMedia("(pointer: coarse)").matches)) a.click();   // desktop: download straight away
+    status(`Developed in ${r.secs.toFixed(1)} s: ${name}`);
   } catch (e) { status("Developing failed: " + e.message); }
   $("convert").disabled = false;
 }

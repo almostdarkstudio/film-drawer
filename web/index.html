@@ -21,6 +21,10 @@
   .row { display: flex; justify-content: space-between; }
   .helper { color: var(--dim); font-size: 13px; min-height: 1.4em; }
   #status { color: var(--dim); font-size: 13px; white-space: pre-wrap; }
+  #done { display: flex; gap: 12px; align-items: center; }
+  #done[hidden] { display: none; }
+  #share { flex: 1; background: var(--text); }
+  #save { color: var(--amber); white-space: nowrap; }
   /* the photo stays on screen while the controls scroll */
   #stage { display: flex; align-items: center; justify-content: center; padding: 20px; position: sticky; top: 0;
            height: 100vh; height: 100svh; align-self: start; }
@@ -55,6 +59,7 @@
     <div><label for="wb">White balance</label><select id="wb"></select><div class="helper" id="wbnote"></div></div>
     <div><label for="format">Format</label><select id="format"></select></div>
     <button id="convert" disabled>Develop full size</button>
+    <div id="done" hidden><button id="share">Share…</button><a id="save" href="#">Save file</a></div>
     <div id="status">Loading the engine…</div>
     <div class="private">Your photos are developed on this device. They are never uploaded.</div>
   </aside>
