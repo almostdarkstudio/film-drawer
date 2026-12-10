@@ -1,0 +1,11 @@
+// Film Drawer Darkroom on Cloudflare (Workers, deployed from GitHub): a static site, no server code.
+// Build command: python3 web/site.py build    Deploy command: npx wrangler deploy
+// The Worker's name in the Cloudflare dashboard must match "name". web/_headers is applied to every page.
+{
+  "name": "film-drawer-darkroom",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./build/site",
+    "not_found_handling": "404-page"
+  }
+}

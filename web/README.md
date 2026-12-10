@@ -13,10 +13,10 @@ Film Drawer's looks in a web browser, developed by the camera app's own engine (
 | `web/` | the page (`index.html`, `app.js`), the worker that runs the engine, `_headers` |
 | `web/engine/` | the built engine, committed, with `BUILD.json` |
 
-## Deploying (Cloudflare Pages, from GitHub)
+## Deploying (Cloudflare, from GitHub)
 
-- Build command: `python3 web/site.py build`
-- Output directory: `build/site`
+- **Workers:** build command `python3 web/site.py build`, deploy command `npx wrangler deploy`. `wrangler.jsonc` at the repo root sets the output folder and the name, `film-drawer-darkroom`, which must match the project's name in the dashboard.
+- **Pages:** build command `python3 web/site.py build`, build output directory `build/site`.
 
 `_headers` sets the cross-origin isolation the engine's threads need. Without it, the page says so and stops.
 
