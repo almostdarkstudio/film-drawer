@@ -1,2 +1,4 @@
 *.lut binary
 *.apk binary
+web/engine/filmlut.js -text
+web/engine/filmlut.wasm binary

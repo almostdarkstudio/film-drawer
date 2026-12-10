@@ -1,0 +1,12 @@
+{
+  "source_sha256": "28ed90b70ff820188fa6fdf4d4ee2ddb709519bc9d979705aeefc2d59d202ae3",
+  "sources": [
+    "native/filmlut.c",
+    "native/filmlut.h",
+    "native/web/filmlut_wasm.c"
+  ],
+  "files": {
+    "filmlut.js": "fd23ed13d549d563adcc3310a6fb900f56615d9e7e74c623f93de172c048c0cb",
+    "filmlut.wasm": "26be06fd90819cf7823411a5a002766b9e8b1745192f6e90f155a4831df56aa3"
+  }
+}
