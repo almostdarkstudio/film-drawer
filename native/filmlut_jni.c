@@ -56,6 +56,7 @@ static void j_cancel(JNIEnv *env, jclass cls) { (void)env; (void)cls; filmlut_ca
 static void j_set_grain(JNIEnv *env, jclass cls, jint g) { (void)env; (void)cls; filmlut_set_grain(g); }
 static void j_set_grain_top(JNIEnv *env, jclass cls, jint g) { (void)env; (void)cls; filmlut_set_grain_top(g); }
 static void j_set_grain_size(JNIEnv *env, jclass cls, jint g) { (void)env; (void)cls; filmlut_set_grain_size(g); }
+static void j_set_grain_bw(JNIEnv *env, jclass cls, jboolean on) { (void)env; (void)cls; filmlut_set_grain_bw(on ? 1 : 0); }
 static void j_set_crop(JNIEnv *env, jclass cls, jint g) { (void)env; (void)cls; filmlut_set_crop(g); }
 static void j_set_format(JNIEnv *env, jclass cls, jint f) { (void)env; (void)cls; filmlut_set_format(f); }   /* 0.89 */
 static void j_set_description(JNIEnv *env, jclass cls, jstring jd)                                          /* 0.89 */
@@ -279,6 +280,7 @@ static const JNINativeMethod methods[] = {
     { "setGrain", "(I)V",                                                        (void *)j_set_grain },
     { "setGrainTop", "(I)V",                                                     (void *)j_set_grain_top },
     { "setGrainSize", "(I)V",                                                    (void *)j_set_grain_size },
+    { "setGrainBw", "(Z)V",                                                      (void *)j_set_grain_bw },
     { "setCrop",  "(I)V",                                                        (void *)j_set_crop },
     { "glowStart", "(Ljava/lang/String;)V",                                     (void *)j_glow_start },
     { "glowCancel", "()V",                                                      (void *)j_glow_cancel },

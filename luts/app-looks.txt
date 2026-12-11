@@ -76,6 +76,14 @@ cs800t      58   100  45   -1  wb=3200:65  gtop=100
 cs50d       20   100  40   -2  wb=5500:65  gtop=20
 k2383       30   80
 eterna      30  gtop=65
+# 1.05 Colour Ortho (colourortho.py): Ortho 25's tones with a fifth of the colour kept, inky shadows; black-and-white
+# style grain, coarse (the film it was inspired by laid black-and-white grain over colour 35 mm). Grain 50: at 1600 px
+# the official stills measure 9-14 (luma minus blur, mid-tones), ours 8-14 at 45. Then (the user: "needs heavier grain")
+# flat-patch grain at 1600 px: the stills 6-9, ours 3-5 even at 100/200 (42 MP averages fine grain away when viewed small),
+# 85/200 then showed colour speckle (colour grain's chroma grows with size), where the film's grain is black and white.
+# 1.05 engine: grain=bw (black-and-white grain on a colour look, x1.75 strength) and sizes to 300. Grain 80, size 250:
+# daylight flat patches 6.5 at 1600 px (stills 5.7-9.0), colour speckle 0.6 (stills 0-0.6; colour grain 85/200 was 1.7).
+colourortho 80  gtop=40  gsize=250  grain=bw
 ## Fuji & Agfa negative | Fuji
 fuji400h    45  wb=5500:65:60  gtop=100
 pro160ns    20  wb=5500:65  gtop=100
@@ -111,14 +119,20 @@ fp100c      26  wb=5500:15  gtop=100
 metropolis  38   85  gtop=100
 aerochrome  35   100  50  gtop=45
 ## Black & white | B&W
-trix400     45
+# 1.05 heavier fast B&W (the user: Delta "still a bit clean"): real/ours mid-tone grain at 1024 px (flat patches) was
+# Tri-X 2.32, HP5 2.34, Delta 3200 2.10, against 1.4-1.95 for the fast colour films (800T 1.57, Portra 800 1.95, Superia
+# 1600 1.42), and Tri-X's light tones 3.87. Now ~2.0, still short of the colour films: Tri-X 45 -> 60 gtop 50 (2.03, light
+# 2.69), HP5 70 -> 85 (2.06), Delta 85 -> 100 gsize 120 (1.83; the coarsest of the three, as the film is).
+trix400     60  gtop=50
 # 0.93 HP5 70 (was 52), gtop 50: real HP5 scans are at least ~1.3x Tri-X's grain (flat-grey added grain was 1.15x, now 1.54x);
 # outside review of 100% sky crops: "at 52 ... closer to a 100-200 stock; at 70 ... looks like HP5 at box speed".
-hp5std      70  gtop=50
+hp5std      85  gtop=50
 # 0.93 T-Max 25 (was 30): datasheet RMS granularity 10 vs Tri-X 17 (0.59x); flat-grey added grain was 0.68x Tri-X, now 0.58x.
 tmax400     25
-delta3200   85  gtop=100
+delta3200   100  gtop=100  gsize=120
 # 0.93 Acros 21 (was 25): datasheet RMS 7 vs Tri-X 17 (0.41x); flat grey was 0.58x Tri-X, now 0.50x (a modest step).
 acros100    21
 panf50      10
+# 1.05 Ortho 25: ISO 25, grain between Pan F and Acros.
+ortho25     12
 infrared    35   100  50

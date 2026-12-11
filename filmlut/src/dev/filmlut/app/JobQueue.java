@@ -239,6 +239,7 @@ public final class JobQueue {
         Native.setHalation(job.look.halation);
         Native.setGrainTop(job.look.grainTop);
         Native.setGrainSize(job.look.grainSize);
+        Native.setGrainBw(job.look.grainBw);
         Native.setCrop(job.crop);
         Native.setFormat(job.format);
     }

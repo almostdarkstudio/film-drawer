@@ -1,5 +1,5 @@
 {
-  "source_sha256": "0cfdb2383fe917aeb4a9c7f218c8d63554ff1cba896bb6dddd8e92e6feffe25a",
+  "source_sha256": "30981d2c94d303f3f2504c8f9bdb5613b8be6182e3150844b199b9da4477ca97",
   "sources": [
     "native/filmlut.c",
     "native/filmlut_balance.c",
@@ -7,7 +7,7 @@
     "native/web/filmlut_wasm.c"
   ],
   "files": {
-    "filmlut.js": "780594e245828a507a2dbb23999ad8943338c85e07f5c7bf1c87372aa3f0e9d3",
-    "filmlut.wasm": "e0427303219a7b89f038ee2698d40b8a45c962e8dbe388353d8ee52026f74210"
+    "filmlut.js": "18c0cb52de608f201a986b5d7c2ac3f370e76fe42d385aee6893e8064f4c14dd",
+    "filmlut.wasm": "541bfa4de67d1dd8efcd9c6f5ac2de61652d6989feed3ca0b33bd4b72ed6313e"
   }
 }

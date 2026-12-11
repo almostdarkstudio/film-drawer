@@ -437,6 +437,8 @@ def apply_tweaks(cube, t):
         cube = band(cube, **bk)
     if "red_pure" in t:
         cube = red_pure(cube, t["red_pure"])
+    if "orange_dark" in t:
+        cube = orange_dark(cube, t["orange_dark"], t.get("orange_sat_from", 0.35), t.get("orange_sat_to", 0.75))
     if "white_roll" in t:
         cube = white_roll(cube, t["white_roll"], t.get("white_from", 200), t.get("white_to", 240))
     if t.get("violet_keep"):
@@ -594,6 +596,27 @@ def red_pure(cube, red):
     return np.clip(np.rint(o * 255), 0, 255).astype(np.uint8)
 
 
+def orange_dark(cube, amount, sat_from=0.35, sat_to=0.75):
+    """1.05, black and white orthochromatic looks: darkens the output for saturated red-to-amber INPUTS (HSV hue 0-45,
+    fading out by 60 and from 340), toward the look's own black, by up to `amount`. Ortho film is blind past ~600 nm, but
+    the camera's green channel still holds an orange's 570-600 nm light, so through the HaldCLUT alone an orange acer and a
+    sodium lamp stayed about as light as the foliage. Saturation ramps sat_from..sat_to, so skin (~0.3-0.45) moves little."""
+    n = cube.shape[0]
+    g = np.linspace(0, 1, n, dtype=np.float32)
+    b, gg, r = np.meshgrid(g, g, g, indexing="ij")
+    mx, mn = np.maximum(np.maximum(r, gg), b), np.minimum(np.minimum(r, gg), b)
+    d = np.maximum(mx - mn, 1e-6)
+    h = np.where(mx == r, ((gg - b) / d) % 6, np.where(mx == gg, (b - r) / d + 2, (r - gg) / d + 4)) * 60
+    sat = (mx - mn) / np.maximum(mx, 1e-6)
+    hw = np.where(h > 180, np.clip((h - 340) / 20, 0, 1), np.clip((60 - h) / 15, 0, 1))
+    t = np.clip((sat - sat_from) / (sat_to - sat_from), 0, 1)
+    w = amount * hw * t * t * (3 - 2 * t)
+    c = cube.astype(np.float32)
+    blk = c[0, 0, 0]
+    out = c - (c - blk) * w[..., None]
+    return np.clip(np.rint(out), 0, 255).astype(np.uint8)
+
+
 BAND_KEYS = ("band_r", "band_g", "band_b", "band_at")
 
 
@@ -618,7 +641,7 @@ def main(luts, dest):
     sources = [(table(luts / "looks.txt"), luts / "out", "rt"), (table(luts / "emulsion-trial.txt"), luts / "out-emulsion", "ep"),
                (table(luts / "candidates-rt.txt"), luts / "out-cand", "rt"),
                (table(luts / "original.txt"), luts / "out-original", "own")]   # our own looks (MIT, like the app)
-    order, grain, strength, halation, group, sharp, wb, gtop, gsize = [], {}, {}, {}, {}, {}, {}, {}, {}
+    order, grain, strength, halation, group, sharp, wb, gtop, gsize, gbw = [], {}, {}, {}, {}, {}, {}, {}, {}, {}
     cur_group = ""
     for l in (luts / "app-looks.txt").read_text(encoding="utf-8").splitlines():
         if l.startswith("## "):
@@ -629,7 +652,8 @@ def main(luts, dest):
             group[l.split()[0]] = cur_group
             # named options (0.62): wb=<full>:<film>, kelvin for Controls > White balance: Film (full) and Film
             opts = dict(p.split("=", 1) for p in l.split() if "=" in p)
-            gsize[l.split()[0]] = opts.get("gsize", "0")      # 0.72: grain size %, 0 = 100
+            gsize[l.split()[0]] = opts.get("gsize", "0")      # 0.72: grain size %, 0 = 100 (1.05: up to 300)
+            gbw[l.split()[0]] = opts.get("grain") == "bw"     # 1.05: black-and-white grain on a colour look (field 12)
             gtop[l.split()[0]] = opts.get("gtop", "0")        # 0.70: colour grain kept in light tones, 0..100
             wb[l.split()[0]] = opts.get("wb", "0")            # "<full>:<film>" kelvin
             parts = [p for p in l.split() if "=" not in p]
@@ -693,13 +717,16 @@ def main(luts, dest):
                 n = raw[4]
                 cube = np.frombuffer(raw[5:], np.uint8).reshape(n, n, n, 3)
                 raw = raw[:5] + edge_light(cube, 0.5, 0.30, 30.0, 0.30, "Y").tobytes()
+        if lid == "colourortho" and kind == "own":
+            used.add("rt")                 # 1.05: derived from a RawTherapee look, so its CC BY-SA notice applies
         if lid == "almostdark":
             # 0.73: its grade comes after the tweaks (the floor), as the shipped asset was made
             n = raw[4]
             raw = raw[:5] + almostdark_grade(np.frombuffer(raw[5:], np.uint8).reshape(n, n, n, 3)).tobytes()
         (dest / f"{lid}.lut").write_bytes(raw)
         # looks.txt: id|TAG|Name|grain|halation|group|sharpness (camera sharpness -3..3 while shooting)|white balance K (0: camera)
-        lines.append(f"{lid}|{tag}|{name}|{grain[lid]}|{halation[lid]}|{group[lid]}|{sharp[lid]}|{wb[lid]}|{gtop[lid]}|{gsize[lid]}|{helper.get(lid, '')}")
+        lines.append(f"{lid}|{tag}|{name}|{grain[lid]}|{halation[lid]}|{group[lid]}|{sharp[lid]}|{wb[lid]}|{gtop[lid]}|{gsize[lid]}|{helper.get(lid, '')}"
+                     + ("|grain=bw" if gbw[lid] else ""))
         used.add(kind)
         if kind == "ep":
             ep_names.append(name)
@@ -709,6 +736,10 @@ def main(luts, dest):
     lic = []
     if "rt" in used:
         lic.append((luts / "out" / "LICENSE.txt").read_text(encoding="utf-8").strip())
+        names = {l.split("|")[0]: l.split("|")[2] for l in lines}
+        if "colourortho" in names:     # 1.05: CC BY-SA asks that changes are indicated, and the same licence
+            lic.append(f"{names['colourortho']} is modified from Rollei Ortho 25 (above): its tones, with deeper shadows and\n"
+                       "part of the photo's own colour kept (colourortho.py). Shared under the same CC BY-SA 4.0 licence.")
     if "ep" in used:
         mit = (luts.parent / "vendor" / "EmulsionPresets" / "LICENSE").read_text(encoding="utf-8").strip()
         lic.append(
@@ -716,7 +747,8 @@ def main(luts, dest):
             "are approximations baked from Lightroom presets in EmulsionPresets by peva3\n"
             "(https://github.com/peva3/EmulsionPresets), used under the MIT License:\n\n" + mit)
     if "own" in used:
-        own = [n for l, n in zip(lines, [x.split("|")[2] for x in lines]) if l.split("|")[0] in table(luts / "original.txt")]
+        own = [n for l, n in zip(lines, [x.split("|")[2] for x in lines])
+               if l.split("|")[0] in table(luts / "original.txt") and l.split("|")[0] != "colourortho"]
         lic.append(", ".join(own) + " " + ("was" if len(own) == 1 else "were") +
                    " made for Film Drawer and " + ("is" if len(own) == 1 else "are") +
                    " covered by the app's MIT licence (see LICENSE.txt).")

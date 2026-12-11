@@ -4,6 +4,9 @@ by Pat David, Pavlov Dmitry and Michael Ezra, licensed CC BY-SA 4.0
 These derived LUTs are shared under the same licence. Film stock names are used
 only to identify the look each approximates; no affiliation or endorsement.
 
+Colour Ortho is modified from Rollei Ortho 25 (above): its tones, with deeper shadows and
+part of the photo's own colour kept (colourortho.py). Shared under the same CC BY-SA 4.0 licence.
+
 Gold 200, UltraMax 400, ColorPlus 200, Almost Dark (modified from Vision3 500T), Vision3 500T, Vision3 250D, CineStill 800T, CineStill 50D, Kodak 2383 Print, Fujifilm Eterna, Fuji Pro 160NS, Fujicolor C200, Classic Chrome, Classic Negative, Ektachrome E100, Polaroid SX-70, Lomo Metropolis
 are approximations baked from Lightroom presets in EmulsionPresets by peva3
 (https://github.com/peva3/EmulsionPresets), used under the MIT License:

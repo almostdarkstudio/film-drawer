@@ -1746,3 +1746,70 @@ An outside review of a dusk-and-daylight set (little artificial light, so colour
 - Third review, on those renders: locked, 35% default and 60% cap. Each step takes 3-5 levels of red off faces and adds
   about 1 of green (still pink-peach at 60%); the green lands in the neutrals (Portra's white wall 219/214/208 -> 212/214/
   202 -> 206/213/198, mint at 60%; 500T's teal), the fluorescent-on-film look, right for Film (full).
+
+## 1.05: Rollei Ortho 25
+
+- An orthochromatic black and white look, the first: ortho film is blind to red, so red lips, brick, rust and sodium
+  lamps go dark and blue skies pale. From the same RawTherapee HaldCLUT collection as HP5, Delta 3200 and Pan F
+  (`Black-and-White/Rollei/Rollei Ortho 25.png`, CC BY-SA 4.0), in `candidates-rt.txt`; every entry neutral, so the app
+  treats it as black and white (grain curve, B&W filter).
+- Checked against HP5 on the source table (output 0-255): red (0.8, 0.1, 0.1) 28 vs 114, green 164 vs 176, blue 186 vs
+  159, blue sky 249 vs 227. On the garden and winter frames the orange sodium lamp and the red shrub turn near black.
+- Its grey curve rises fast (0.75 input -> 252), so the sunlit face and white plush toys in the garden frames clipped
+  flat. `tweaks.txt`: a long shoulder from 0.45 (0.8) plus Tri-X's top roll-off: grey 0.5 159 -> 141, 0.75 252 -> 247,
+  sunlit skin 189 -> 173 (a little darker, as ortho renders faces), black and white unchanged.
+- Outside review: the red-blindness reads (skin darker and denser than Pan F, lips and the mauve top dark, blues light),
+  but the orange acer sat about as light as the foliage round it and the sodium street lamp still glowed. Ortho 25 sees to
+  ~600 nm, and the camera's green channel holds an orange's 570-600 nm light, so the HaldCLUT alone leaves oranges fairly
+  light. New tweak `orange_dark` (assemble.py): saturated red-to-amber inputs (HSV hue 0-45, out by 60 and from 340;
+  saturation 0.35-0.75, so skin barely moves) toward the look's black. 0.45: acer 54 -> 35 (foliage 62, Pan F 76), lamp
+  halo 97 -> 65 (Pan F 138), skin -2; the lamp's core was clipped white in the camera, so it stays white. 0.65 (acer 27,
+  lamp 52) turned rosy cheeks blotchy. Max grid step 13 -> 26 (Almost Dark 35, Aerochrome 90).
+- The same review thought Pan F's sunlit faces were near clipping: measured at full size they are not (right-hand face:
+  none at 245 or above, 99th percentile 234), so Pan F is unchanged.
+- Grain 12 (ISO 25: between Pan F 10 and Acros 21). Menu: Black & white, after Pan F. Tag ORT.
+- README and user guide: 44 looks with Colour Ortho below (they said 41; Agfa Ultra 100, added in 0.93, was missing
+  from their tables too).
+
+### Colour Ortho
+
+- A second look from Ortho 25, after a recent feature film shot with an orthochromatic colour process: ortho
+  lightness (reds and oranges dark, blues light) with a little of the photo's own colour laid back over it. Own look,
+  `luts/colourortho.py`; derived from the CC BY-SA HaldCLUT, so CC BY-SA 4.0, not MIT (LICENSE.txt and NOTICE say so;
+  assemble.py adds the notice and keeps it off the MIT list). Menu: Cinema, after Eterna. Tag COR.
+- Build: `python -I luts/colourortho.py luts/out-cand/ortho25.lut luts/tweaks.txt luts/out-original/colourortho.lut`
+  before assemble.py. It applies ortho25's tweaks itself, so it starts from the shipped Ortho 25 tones. `tweaks.txt`
+  `colourortho edge_light=0` (the automatic edge light for colour looks would lift the inky lows).
+- Steps: lightness Y = Ortho 25's grey; inky lows (Y - 0.35 Y (1-2Y)^2); whites muted to 0.88 (225) from mid-grey up,
+  mids unchanged; colour = 20% of the photo's chroma (24% on red-amber hues), scaled by Y / photo lightness and never
+  raised (a cap of 1 stops blue stage light going lavender), under a soft ceiling (0.09); a faint cool green-grey
+  cast in the mids. Bright saturated amber light (firelight, lamps; hue 10-60, saturation and value above ~0.45)
+  keeps a lightness floor of half its own and more amber (45%, ceiling 0.16): in the film's firelit scenes flames
+  and faces stay amber-sepia rather than ortho-black. A LUT cannot tell firelight from a warm daylight subject, so
+  a bright orange object in daylight also goes amber-brown rather than near black.
+- Checked against five official production stills (not kept here): mid-tone colour spread 6-9 levels with a faint
+  cool green; ours 6-8. The film is darker overall (whites 45-175 in those stills), hence the muted white point.
+  Test set: the 54 frames, original / Ortho 25 / Colour Ortho.
+- Grain: the film's grain is coarse and colourless. Colour grain at that size turned into colour speckle, so a new
+  looks.txt field 12, `grain=bw`: a colour look gets black-and-white grain, by luma, added equally to the three
+  channels and 1.75x stronger (`GR_BW_BOOST`, mono grain alone read weaker than the film's). `Native.setGrainBw`,
+  `filmlut_set_grain_bw`, harness `FILMLUT_GRAINBW`, web bridge `_filmlut_set_grain_bw`. The grain size limit is now
+  50-300 (was 200). Colour Ortho: grain 80, gtop 40, gsize 250. Flat-patch grain at 1600 px: film 5.7-9.0, ours 6.5
+  by day, 4.6 at night; colour speckle 0.6 (film 0-0.6; colour grain gave 1.7).
+- The other 43 looks: byte-identical to before (3 frames each), and their LUTs reassemble byte-identical. The
+  browser engine matches the PC harness, Colour Ortho included.
+
+### Heavier fast black and white
+
+- A user found Delta 3200 still a bit clean. Mid-tone grain against real scans (1024 px, flat patches; real / ours):
+  Tri-X 2.32, HP5 2.34, Delta 3200 2.10, while the fast colour films sit at 1.4-1.95 (CineStill 800T 1.57, Portra 800
+  1.95, Superia 1600 1.42); Tri-X's light tones were cleanest of all (3.87). Scans exaggerate grain, so the goal is
+  just short of the colour films, ~2.0.
+- Tri-X 45 -> 60 with light tones 50 (2.03, light 2.69), HP5 70 -> 85 (2.06), Delta 3200 85 -> 100 with grain size 120
+  (1.83: the coarsest of the three, as the film is). looks.txt only; every LUT byte-identical. Delta's night shadows at
+  100% get slightly coarser, with no speckle.
+- Outside review: right direction for all three; check that Tri-X does not now read grainier than HP5. On the 16
+  daylight test frames HP5 adds 1.28 / 1.35 / 1.41x Tri-X's grain in dark / mid / light tones (real scans: HP5 1.25x
+  Tri-X in mids, 1.08x in light tones), so HP5 stays the grainier of the two.
+- Second review: ship all three; it suggested a finer, crisper Tri-X grain. Not taken: at viewing size real Tri-X scans
+  clump slightly more than HP5's (lag-1 0.44 vs 0.39), and ours already match (0.45, 0.41).

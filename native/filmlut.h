@@ -68,6 +68,7 @@ void filmlut_set_grain(int strength);
 void filmlut_set_grain_top(int amount);
 /* Grain size, % of the standard (50..200; 0 = 100), for the next conversion (0.72). */
 void filmlut_set_grain_size(int pct);
+void filmlut_set_grain_bw(int on);           /* 1.05: black-and-white grain on a colour look (looks.txt grain=bw) */
 /* 0.75: the next conversions keep the centre 1/(pct/100) of the frame (Viewfinder: Frame lines); 100 or less = all. */
 void filmlut_set_crop(int pct);
 void filmlut_glow_start(const char *path);   /* 0.90: start this photo's halation map now (after the setters); the next apply takes it */

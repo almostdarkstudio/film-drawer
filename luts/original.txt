@@ -2,3 +2,4 @@
 aerochrome    | AER | Aerochrome         | aerochrome.py
 almostdark    | ALD | Almost Dark        | almostdark.py (from vision500t, EmulsionPresets)
 infrared      | INF | Infrared           | infrared.py
+colourortho   | COR | Colour Ortho       | colourortho.py (from ortho25, RawTherapee: CC BY-SA 4.0, not MIT)

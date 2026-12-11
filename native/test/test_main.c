@@ -60,6 +60,8 @@ int main(int argc, char **argv)
         if (o) filmlut_no_extras(atoi(o));
         o = getenv("FILMLUT_GRAINSIZE");  /* % of the standard */
         if (o) filmlut_set_grain_size(atoi(o));
+        o = getenv("FILMLUT_GRAINBW");    /* 1.05: 1 = black-and-white grain on a colour look */
+        if (o) filmlut_set_grain_bw(atoi(o));
         o = getenv("FILMLUT_GRAINTOP");   /* 0..100, colour grain kept in light tones */
         if (o) filmlut_set_grain_top(atoi(o));
         o = getenv("FILMLUT_FORMAT");     /* 0.89: 0..6 */
