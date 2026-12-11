@@ -10,6 +10,9 @@ delta3200   | D32 | Delta 3200         | HaldCLUT/Black-and-White/Ilford/Ilford 
 reala100    | R10 | Reala 100          | HaldCLUT/Color/Fuji/Fuji Superia Reala 100.png
 fp100c      | FPC | Fuji FP-100C       | HaldCLUT/Color/Fuji/Fuji FP-100c 3.png
 panf50      | PF5 | Pan F Plus 50      | HaldCLUT/Black-and-White/Ilford/Ilford Pan F Plus 50.png
+# 1.05 Rollei Ortho 25: orthochromatic (blind to red): reds go near black (0.8,0.1,0.1 -> 28; HP5 114), blue skies near
+# white (249). Same collection and licence.
+ortho25     | ORT | Rollei Ortho 25    | HaldCLUT/Black-and-White/Rollei/Rollei Ortho 25.png
 # 0.93 Agfa Ultra 100 (58 real scans, 21 photographers): no HaldCLUT of its own. Its nearest existing film by the scans
 # was 1.60 away (existing films' median nearest 0.80), so it's distinct; of all our bases, Velvia 50's curve fit it best
 # (held-out 0.385), then tweaks.txt makes it Agfa Ultra.

@@ -22,7 +22,7 @@ on Almost Dark Studio. Since then the grain has been rebuilt (0.55, 0.59 and 0.7
 several looks have changed: see the [releases](../../releases).
 
 ## What it does
-- 41 looks in 8 groups: Kodak negative, Cinema, Fuji & Agfa negative, Fuji simulations, Slide,
+- 43 looks in 8 groups: Kodak negative, Cinema, Fuji & Agfa negative, Fuji simulations, Slide,
   Instant, Specialty (Metropolis, Aerochrome-style infrared), Black & white. Film grain per look,
   sized to the photo and with its own grain in each colour layer;
   CineStill 800T is tuned against real scans, with the red-orange halation around lights; 50D has a gentler one.
@@ -178,12 +178,12 @@ subject (sun, people, grey days, night, lamps, landscapes, street), with a guide
 |---|---|
 | Kodak negative | Portra 400, Portra 160, Portra 800, Gold 200, UltraMax 400, ColorPlus 200, Ektar 100 |
 | Cinema | Almost Dark, Vision3 500T, Vision3 250D, CineStill 800T, CineStill 50D, Kodak 2383 Print, Fujifilm Eterna |
-| Fuji & Agfa negative | Fuji 400H, Fuji Pro 160NS, Reala 100, Superia 400, Superia 1600, Fujicolor C200, Agfa Vista 200 |
+| Fuji & Agfa negative | Fuji 400H, Fuji Pro 160NS, Reala 100, Superia 400, Superia 1600, Fujicolor C200, Agfa Vista 200, Agfa Ultra 100 |
 | Fuji simulations | Classic Chrome, Classic Negative |
 | Slide | Kodachrome 64, Ektachrome E100, Ektachrome 100VS, Provia 100F, Astia 100F, Velvia 50 |
 | Instant | Polaroid 669, Polaroid SX-70, Fuji FP-100C |
 | Specialty | Lomo Metropolis, Aerochrome |
-| Black & white | Tri-X 400, Ilford HP5, T-Max 400, Delta 3200, Acros 100, Pan F Plus 50, Infrared |
+| Black & white | Tri-X 400, Ilford HP5, T-Max 400, Delta 3200, Acros 100, Pan F Plus 50, Rollei Ortho 25, Infrared |
 
 ## Your camera settings
 While you shoot in Film Drawer, the app sets a neutral base so the looks come out consistently:

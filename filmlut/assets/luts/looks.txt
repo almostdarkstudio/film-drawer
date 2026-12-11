@@ -39,4 +39,5 @@ tmax400|TMX|T-Max 400|25|0|Black & white;B&W|0|0|0|0|B&W: fine grain, deep black
 delta3200|D32|Delta 3200|85|0|Black & white;B&W|0|0|100|0|B&W: heavy grain, dark and moody
 acros100|ACR|Acros 100|21|0|Black & white;B&W|0|0|0|0|B&W: fine grain, smooth tones
 panf50|PF5|Pan F Plus 50|10|0|Black & white;B&W|0|0|0|0|B&W: very fine grain, crisp
+ortho25|ORT|Rollei Ortho 25|12|0|Black & white;B&W|0|0|0|0|B&W ortho: dark reds, pale skies
 infrared|INF|Infrared|35|50|Black & white;B&W|0|0|0|0|B&W infrared: white foliage

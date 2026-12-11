@@ -437,6 +437,8 @@ def apply_tweaks(cube, t):
         cube = band(cube, **bk)
     if "red_pure" in t:
         cube = red_pure(cube, t["red_pure"])
+    if "orange_dark" in t:
+        cube = orange_dark(cube, t["orange_dark"], t.get("orange_sat_from", 0.35), t.get("orange_sat_to", 0.75))
     if "white_roll" in t:
         cube = white_roll(cube, t["white_roll"], t.get("white_from", 200), t.get("white_to", 240))
     if t.get("violet_keep"):
@@ -592,6 +594,27 @@ def red_pure(cube, red):
     cb, cr = cb * k, cr * k
     o = np.stack([y + cr / 0.713, y - (0.299 * (cr / 0.713) + 0.114 * (cb / 0.564)) / 0.587, y + cb / 0.564], -1)
     return np.clip(np.rint(o * 255), 0, 255).astype(np.uint8)
+
+
+def orange_dark(cube, amount, sat_from=0.35, sat_to=0.75):
+    """1.05, black and white orthochromatic looks: darkens the output for saturated red-to-amber INPUTS (HSV hue 0-45,
+    fading out by 60 and from 340), toward the look's own black, by up to `amount`. Ortho film is blind past ~600 nm, but
+    the camera's green channel still holds an orange's 570-600 nm light, so through the HaldCLUT alone an orange acer and a
+    sodium lamp stayed about as light as the foliage. Saturation ramps sat_from..sat_to, so skin (~0.3-0.45) moves little."""
+    n = cube.shape[0]
+    g = np.linspace(0, 1, n, dtype=np.float32)
+    b, gg, r = np.meshgrid(g, g, g, indexing="ij")
+    mx, mn = np.maximum(np.maximum(r, gg), b), np.minimum(np.minimum(r, gg), b)
+    d = np.maximum(mx - mn, 1e-6)
+    h = np.where(mx == r, ((gg - b) / d) % 6, np.where(mx == gg, (b - r) / d + 2, (r - gg) / d + 4)) * 60
+    sat = (mx - mn) / np.maximum(mx, 1e-6)
+    hw = np.where(h > 180, np.clip((h - 340) / 20, 0, 1), np.clip((60 - h) / 15, 0, 1))
+    t = np.clip((sat - sat_from) / (sat_to - sat_from), 0, 1)
+    w = amount * hw * t * t * (3 - 2 * t)
+    c = cube.astype(np.float32)
+    blk = c[0, 0, 0]
+    out = c - (c - blk) * w[..., None]
+    return np.clip(np.rint(out), 0, 255).astype(np.uint8)
 
 
 BAND_KEYS = ("band_r", "band_g", "band_b", "band_at")

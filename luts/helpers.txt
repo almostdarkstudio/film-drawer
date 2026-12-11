@@ -42,4 +42,5 @@ tmax400     | B&W: fine grain, deep blacks
 delta3200   | B&W: heavy grain, dark and moody
 acros100    | B&W: fine grain, smooth tones
 panf50      | B&W: very fine grain, crisp
+ortho25     | B&W ortho: dark reds, pale skies
 infrared    | B&W infrared: white foliage

@@ -121,4 +121,6 @@ delta3200   85  gtop=100
 # 0.93 Acros 21 (was 25): datasheet RMS 7 vs Tri-X 17 (0.41x); flat grey was 0.58x Tri-X, now 0.50x (a modest step).
 acros100    21
 panf50      10
+# 1.05 Ortho 25: ISO 25, grain between Pan F and Acros.
+ortho25     12
 infrared    35   100  50

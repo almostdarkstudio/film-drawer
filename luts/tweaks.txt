@@ -194,3 +194,10 @@ classicchrome   blue_hue=-20  blue_sat=1.1
 # deep skies (church frame: HSV 199 at sat 0.99) stay blue (204 / 0.82); ordinary skies and held-out score unchanged.
 ektar100    blue_hue=-10  blue_hue_hi=0.2
 cs50d       blue_hue=-9
+# 1.05 Rollei Ortho 25: its grey curve reaches 252 at 0.75 input, so sunlit faces and white fur clipped flat (garden
+# frames). A longer roll-off from 0.45 plus the Tri-X top: grey 0.5 159 -> 141, 0.75 252 -> 247, white unchanged; sunlit
+# skin (0.8, 0.65, 0.5) 189 -> 173, a little darker, as ortho film renders faces.
+# orange_dark 0.45 (outside review: the orange acer sat about as light as the foliage, a sodium lamp still glowed): saturated
+# red-to-amber inputs toward black. Garden acer 54 -> 35 (foliage 62, Pan F acer 76), sodium lamp halo 97 -> 65 (Pan F
+# 138); skin -2. 0.65 went further (acer 27, lamp 52) but rosy cheeks turned blotchy.
+ortho25     shoulder=0.8  shoulder_from=0.45  shoulder2=0.7  shoulder2_from=0.85  orange_dark=0.45

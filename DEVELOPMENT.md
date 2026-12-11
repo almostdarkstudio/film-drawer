@@ -1746,3 +1746,26 @@ An outside review of a dusk-and-daylight set (little artificial light, so colour
 - Third review, on those renders: locked, 35% default and 60% cap. Each step takes 3-5 levels of red off faces and adds
   about 1 of green (still pink-peach at 60%); the green lands in the neutrals (Portra's white wall 219/214/208 -> 212/214/
   202 -> 206/213/198, mint at 60%; 500T's teal), the fluorescent-on-film look, right for Film (full).
+
+## 1.05: Rollei Ortho 25
+
+- An orthochromatic black and white look, the first: ortho film is blind to red, so red lips, brick, rust and sodium
+  lamps go dark and blue skies pale. From the same RawTherapee HaldCLUT collection as HP5, Delta 3200 and Pan F
+  (`Black-and-White/Rollei/Rollei Ortho 25.png`, CC BY-SA 4.0), in `candidates-rt.txt`; every entry neutral, so the app
+  treats it as black and white (grain curve, B&W filter).
+- Checked against HP5 on the source table (output 0-255): red (0.8, 0.1, 0.1) 28 vs 114, green 164 vs 176, blue 186 vs
+  159, blue sky 249 vs 227. On the garden and winter frames the orange sodium lamp and the red shrub turn near black.
+- Its grey curve rises fast (0.75 input -> 252), so the sunlit face and white plush toys in the garden frames clipped
+  flat. `tweaks.txt`: a long shoulder from 0.45 (0.8) plus Tri-X's top roll-off: grey 0.5 159 -> 141, 0.75 252 -> 247,
+  sunlit skin 189 -> 173 (a little darker, as ortho renders faces), black and white unchanged.
+- Outside review: the red-blindness reads (skin darker and denser than Pan F, lips and the mauve top dark, blues light),
+  but the orange acer sat about as light as the foliage round it and the sodium street lamp still glowed. Ortho 25 sees to
+  ~600 nm, and the camera's green channel holds an orange's 570-600 nm light, so the HaldCLUT alone leaves oranges fairly
+  light. New tweak `orange_dark` (assemble.py): saturated red-to-amber inputs (HSV hue 0-45, out by 60 and from 340;
+  saturation 0.35-0.75, so skin barely moves) toward the look's black. 0.45: acer 54 -> 35 (foliage 62, Pan F 76), lamp
+  halo 97 -> 65 (Pan F 138), skin -2; the lamp's core was clipped white in the camera, so it stays white. 0.65 (acer 27,
+  lamp 52) turned rosy cheeks blotchy. Max grid step 13 -> 26 (Almost Dark 35, Aerochrome 90).
+- The same review thought Pan F's sunlit faces were near clipping: measured at full size they are not (right-hand face:
+  none at 245 or above, 99th percentile 234), so Pan F is unchanged.
+- Grain 12 (ISO 25: between Pan F 10 and Acros 21). Menu: Black & white, after Pan F. Tag ORT.
+- README and user guide: 43 looks (they said 41; Agfa Ultra 100, added in 0.93, was missing from their tables too).
