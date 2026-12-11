@@ -69,11 +69,22 @@ function wbLine(lk, note) {                                      // what White b
   return m ? `Camera ${m[1]} K, film ${m[2]} K` : note;
 }
 
-function show(r) {
+// Holding the photo shows the original (as shot, the whole frame); letting go, the developed preview again.
+let original = null, developed = null, holding = false;
+function draw() {
+  const r = holding && original ? original : developed;
+  if (r) show(r, r === original);
+  $("stage").classList.toggle("orig", holding && !!original);
+}
+function hold(on) { if (holding !== on) { holding = on; draw(); } }
+
+function show(r, bare) {
+  if (!bare) developed = r;
+  if (holding && original && !bare) return;                     // a new preview while the original is held: shown on release
   const c = $("view"), g = c.getContext("2d");
   c.width = r.w; c.height = r.h;
   g.putImageData(new ImageData(r.px, r.w, r.h), 0, 0);
-  if (r.crop && (r.crop[2] < 0.999 || r.crop[3] < 0.999)) {     // the format: what falls outside is cut off
+  if (!bare && r.crop && (r.crop[2] < 0.999 || r.crop[3] < 0.999)) {     // the format: what falls outside is cut off
     const [x, y, w, h] = [r.crop[0] * r.w, r.crop[1] * r.h, r.crop[2] * r.w, r.crop[3] * r.h];
     g.fillStyle = "rgba(11, 11, 11, 0.72)";
     g.fillRect(0, 0, r.w, y); g.fillRect(0, y + h, r.w, r.h - y - h);
@@ -81,7 +92,7 @@ function show(r) {
     g.strokeStyle = "#F2A83B"; g.lineWidth = Math.max(2, r.w / 600);
     g.strokeRect(x, y, w, h);
   }
-  c.hidden = false; $("drop").hidden = true;
+  c.hidden = false; $("drop").hidden = true; $("holdhint").hidden = false;
 }
 
 let pending = null;
@@ -114,7 +125,9 @@ async function open(file) {
   fileName = file.name; $("done").hidden = true; status("Reading " + file.name + "…");
   try {
     const bytes = await file.arrayBuffer();
-    await call({ op: "load", name: file.name, bytes }, [bytes]);
+    original = null; developed = null;
+    const o = await call({ op: "load", name: file.name, bytes }, [bytes]);
+    original = { w: o.w, h: o.h, px: o.px };
     loaded = true; $("convert").disabled = false;
     status(file.name);
     await refresh();
@@ -153,6 +166,12 @@ $("grain").oninput = sliders;
 $("glow").oninput = sliders;
 $("glow").onchange = refresh;
 $("convert").onclick = develop;
+{
+  const v = $("view");
+  v.addEventListener("pointerdown", (e) => { if (e.button === 0) { v.setPointerCapture(e.pointerId); hold(true); } });
+  for (const t of ["pointerup", "pointercancel", "lostpointercapture"]) v.addEventListener(t, () => hold(false));
+  v.addEventListener("contextmenu", (e) => e.preventDefault());   // long press on a phone: no menu
+}
 $("wb").onchange = refresh;
 $("format").onchange = refresh;
 for (const t of [document.body]) {

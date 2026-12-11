@@ -1,5 +1,5 @@
 // Film Drawer Darkroom: runs the engine (engine/filmlut.js, the camera's filmlut.c) off the page's thread.
-// Messages: {op:"load", name, bytes} -> as-shot preview {w, h, px}
+// Messages: {op:"load", name, bytes} -> as-shot preview {w, h, px} (the original, shown while the photo is held)
 //           {op:"preview", look, wbMode, glow, format} -> {w, h, px, crop: [x, y, w, h], note}
 //           {op:"convert", look, wbMode, grain, halation, format, description} -> {bytes, secs, note}
 // look = {lut (bytes), wb, wbShare, wbRed, wbDay} (looks.txt). Photos stay in this worker's memory; nothing is sent anywhere.
@@ -33,10 +33,10 @@ function lookFor(look, wbMode) {
   return { lut: balanced.lut, note: balanced.note };
 }
 
-function preview(lut, glow) {
+function preview(lut, glow, adobeDone) {
   const path = str(photo);
   let [lp, ll] = lut ? bytesIn(lut) : [0, 0];
-  if (lp) {                                 // Adobe RGB photos: the preview needs the look made for them (the conversion does this itself)
+  if (lp && !adobeDone) {                                 // Adobe RGB photos: the preview needs the look made for them (the conversion does this itself)
     const a = M._fd_adobe_lut(path, lp, ll);
     if (a) { M._free(lp); lp = a; }
   }
@@ -52,6 +52,23 @@ function preview(lut, glow) {
   }
   M._fd_free(r);
   return { w, h, px };
+}
+
+/** The photo as shot. Adobe RGB photos go through a look that changes nothing, which the engine makes for Adobe RGB,
+ *  so they show in their true colours as the developed preview does; others need no look at all. */
+let IDENTITY = null;
+function asShot() {
+  if (!IDENTITY) {
+    const n = 33; IDENTITY = new Uint8Array(5 + n * n * n * 3);
+    IDENTITY.set([70, 76, 85, 84, n]);                          // "FLUT", n
+    let o = 5;
+    for (let b = 0; b < n; b++) for (let g = 0; g < n; g++) for (let r = 0; r < n; r++)
+      for (const v of [r, g, b]) IDENTITY[o++] = Math.round(v * 255 / (n - 1));
+  }
+  const path = str(photo), [lp, ll] = bytesIn(IDENTITY);
+  const a = M._fd_adobe_lut(path, lp, ll);
+  M._free(path); M._free(lp);
+  return a ? preview(takeBytes(a, ll), 0, true) : preview(null, 0);
 }
 
 function crop(format) {                     // exactly what the conversion will keep (the engine's own window)
@@ -97,7 +114,7 @@ onmessage = async (e) => {
       photo = "/in/" + (String(m.name || "photo.jpg").replace(/[\/:]/g, "_") || "photo.jpg");
       M.FS.writeFile(photo, new Uint8Array(m.bytes));
       balanced = { key: null, lut: null, note: "" };
-      r = preview(null, 0);
+      r = asShot();
     } else if (m.op === "preview") {
       const { lut, note } = lookFor(m.look, m.wbMode);
       r = { ...preview(lut, m.glow), crop: crop(m.format), note };

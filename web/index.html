@@ -55,7 +55,13 @@
   /* the photo stays on screen while the controls scroll */
   #stage { display: flex; align-items: center; justify-content: center; padding: 24px; position: sticky; top: 0;
            height: calc(100vh - 72px); height: calc(100svh - 72px); align-self: start; }   /* 72 px: the header and sprockets */
-  #stage canvas { max-width: 100%; max-height: 100%; box-shadow: 0 0 0 1px var(--line), 0 18px 50px rgba(0,0,0,.6); }
+  #stage { flex-direction: column; gap: 10px; }
+  #stage canvas { min-height: 0; cursor: pointer; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  #holdhint { color: var(--dim); font: 11px var(--mono); letter-spacing: .14em; text-transform: uppercase; }
+  #holdhint b { display: none; color: var(--amber); font-weight: 400; }
+  #stage.orig #holdhint span { display: none; }
+  #stage.orig #holdhint b { display: inline; }
+  #stage canvas { max-width: 100%; max-height: calc(100% - 26px); box-shadow: 0 0 0 1px var(--line), 0 18px 50px rgba(0,0,0,.6); }
   #drop { color: var(--dim); text-align: center; border: 1px dashed var(--line); border-radius: 12px; padding: 56px 48px; max-width: 460px; }
   #drop b { display: block; color: var(--text); font: 900 22px/1.2 var(--serif); text-transform: uppercase; letter-spacing: .06em; word-spacing: .12em;
             text-shadow: 0 0 12px var(--glow); margin-bottom: 12px; }
@@ -115,7 +121,7 @@
       </div>
     </footer>
   </aside>
-  <section id="stage"><div id="drop"><b>Choose a photo to begin</b><p>JPEG straight from the camera. Or drop one here.</p><p>Nothing is uploaded: the film engine runs on this device.</p></div><canvas id="view" hidden></canvas></section>
+  <section id="stage"><div id="drop"><b>Choose a photo to begin</b><p>JPEG straight from the camera. Or drop one here.</p><p>Nothing is uploaded: the film engine runs on this device.</p></div><canvas id="view" hidden></canvas><div id="holdhint" hidden><span>Hold the photo to see the original</span><b>▸ Original, as shot</b></div></section>
 </main>
 <script type="module" src="app.js"></script>
 </body>
