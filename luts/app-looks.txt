@@ -119,13 +119,17 @@ fp100c      26  wb=5500:15  gtop=100
 metropolis  38   85  gtop=100
 aerochrome  35   100  50  gtop=45
 ## Black & white | B&W
-trix400     45
+# 1.05 heavier fast B&W (the user: Delta "still a bit clean"): real/ours mid-tone grain at 1024 px (flat patches) was
+# Tri-X 2.32, HP5 2.34, Delta 3200 2.10, against 1.4-1.95 for the fast colour films (800T 1.57, Portra 800 1.95, Superia
+# 1600 1.42), and Tri-X's light tones 3.87. Now ~2.0, still short of the colour films: Tri-X 45 -> 60 gtop 50 (2.03, light
+# 2.69), HP5 70 -> 85 (2.06), Delta 85 -> 100 gsize 120 (1.83; the coarsest of the three, as the film is).
+trix400     60  gtop=50
 # 0.93 HP5 70 (was 52), gtop 50: real HP5 scans are at least ~1.3x Tri-X's grain (flat-grey added grain was 1.15x, now 1.54x);
 # outside review of 100% sky crops: "at 52 ... closer to a 100-200 stock; at 70 ... looks like HP5 at box speed".
-hp5std      70  gtop=50
+hp5std      85  gtop=50
 # 0.93 T-Max 25 (was 30): datasheet RMS granularity 10 vs Tri-X 17 (0.59x); flat-grey added grain was 0.68x Tri-X, now 0.58x.
 tmax400     25
-delta3200   85  gtop=100
+delta3200   100  gtop=100  gsize=120
 # 0.93 Acros 21 (was 25): datasheet RMS 7 vs Tri-X 17 (0.41x); flat grey was 0.58x Tri-X, now 0.50x (a modest step).
 acros100    21
 panf50      10

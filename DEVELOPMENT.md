@@ -1798,3 +1798,18 @@ An outside review of a dusk-and-daylight set (little artificial light, so colour
   by day, 4.6 at night; colour speckle 0.6 (film 0-0.6; colour grain gave 1.7).
 - The other 43 looks: byte-identical to before (3 frames each), and their LUTs reassemble byte-identical. The
   browser engine matches the PC harness, Colour Ortho included.
+
+### Heavier fast black and white
+
+- A user found Delta 3200 still a bit clean. Mid-tone grain against real scans (1024 px, flat patches; real / ours):
+  Tri-X 2.32, HP5 2.34, Delta 3200 2.10, while the fast colour films sit at 1.4-1.95 (CineStill 800T 1.57, Portra 800
+  1.95, Superia 1600 1.42); Tri-X's light tones were cleanest of all (3.87). Scans exaggerate grain, so the goal is
+  just short of the colour films, ~2.0.
+- Tri-X 45 -> 60 with light tones 50 (2.03, light 2.69), HP5 70 -> 85 (2.06), Delta 3200 85 -> 100 with grain size 120
+  (1.83: the coarsest of the three, as the film is). looks.txt only; every LUT byte-identical. Delta's night shadows at
+  100% get slightly coarser, with no speckle.
+- Outside review: right direction for all three; check that Tri-X does not now read grainier than HP5. On the 16
+  daylight test frames HP5 adds 1.28 / 1.35 / 1.41x Tri-X's grain in dark / mid / light tones (real scans: HP5 1.25x
+  Tri-X in mids, 1.08x in light tones), so HP5 stays the grainier of the two.
+- Second review: ship all three; it suggested a finer, crisper Tri-X grain. Not taken: at viewing size real Tri-X scans
+  clump slightly more than HP5's (lag-1 0.44 vs 0.39), and ours already match (0.45, 0.41).
