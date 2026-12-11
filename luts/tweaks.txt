@@ -200,4 +200,7 @@ cs50d       blue_hue=-9
 # orange_dark 0.45 (outside review: the orange acer sat about as light as the foliage, a sodium lamp still glowed): saturated
 # red-to-amber inputs toward black. Garden acer 54 -> 35 (foliage 62, Pan F acer 76), sodium lamp halo 97 -> 65 (Pan F
 # 138); skin -2. 0.65 went further (acer 27, lamp 52) but rosy cheeks turned blotchy.
+# 1.05 Colour Ortho: no saturated-light lift (the default for colour looks): it would give back the brightness
+# that ortho takes from red and orange light.
+colourortho edge_light=0
 ortho25     shoulder=0.8  shoulder_from=0.45  shoulder2=0.7  shoulder2_from=0.85  orange_dark=0.45

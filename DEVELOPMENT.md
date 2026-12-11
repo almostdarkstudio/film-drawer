@@ -1768,4 +1768,33 @@ An outside review of a dusk-and-daylight set (little artificial light, so colour
 - The same review thought Pan F's sunlit faces were near clipping: measured at full size they are not (right-hand face:
   none at 245 or above, 99th percentile 234), so Pan F is unchanged.
 - Grain 12 (ISO 25: between Pan F 10 and Acros 21). Menu: Black & white, after Pan F. Tag ORT.
-- README and user guide: 43 looks (they said 41; Agfa Ultra 100, added in 0.93, was missing from their tables too).
+- README and user guide: 44 looks with Colour Ortho below (they said 41; Agfa Ultra 100, added in 0.93, was missing
+  from their tables too).
+
+### Colour Ortho
+
+- A second look from Ortho 25, after a recent feature film shot with an orthochromatic colour process: ortho
+  lightness (reds and oranges dark, blues light) with a little of the photo's own colour laid back over it. Own look,
+  `luts/colourortho.py`; derived from the CC BY-SA HaldCLUT, so CC BY-SA 4.0, not MIT (LICENSE.txt and NOTICE say so;
+  assemble.py adds the notice and keeps it off the MIT list). Menu: Cinema, after Eterna. Tag COR.
+- Build: `python -I luts/colourortho.py luts/out-cand/ortho25.lut luts/tweaks.txt luts/out-original/colourortho.lut`
+  before assemble.py. It applies ortho25's tweaks itself, so it starts from the shipped Ortho 25 tones. `tweaks.txt`
+  `colourortho edge_light=0` (the automatic edge light for colour looks would lift the inky lows).
+- Steps: lightness Y = Ortho 25's grey; inky lows (Y - 0.35 Y (1-2Y)^2); whites muted to 0.88 (225) from mid-grey up,
+  mids unchanged; colour = 20% of the photo's chroma (24% on red-amber hues), scaled by Y / photo lightness and never
+  raised (a cap of 1 stops blue stage light going lavender), under a soft ceiling (0.09); a faint cool green-grey
+  cast in the mids. Bright saturated amber light (firelight, lamps; hue 10-60, saturation and value above ~0.45)
+  keeps a lightness floor of half its own and more amber (45%, ceiling 0.16): in the film's firelit scenes flames
+  and faces stay amber-sepia rather than ortho-black. A LUT cannot tell firelight from a warm daylight subject, so
+  a bright orange object in daylight also goes amber-brown rather than near black.
+- Checked against five official production stills (not kept here): mid-tone colour spread 6-9 levels with a faint
+  cool green; ours 6-8. The film is darker overall (whites 45-175 in those stills), hence the muted white point.
+  Test set: the 54 frames, original / Ortho 25 / Colour Ortho.
+- Grain: the film's grain is coarse and colourless. Colour grain at that size turned into colour speckle, so a new
+  looks.txt field 12, `grain=bw`: a colour look gets black-and-white grain, by luma, added equally to the three
+  channels and 1.75x stronger (`GR_BW_BOOST`, mono grain alone read weaker than the film's). `Native.setGrainBw`,
+  `filmlut_set_grain_bw`, harness `FILMLUT_GRAINBW`, web bridge `_filmlut_set_grain_bw`. The grain size limit is now
+  50-300 (was 200). Colour Ortho: grain 80, gtop 40, gsize 250. Flat-patch grain at 1600 px: film 5.7-9.0, ours 6.5
+  by day, 4.6 at night; colour speckle 0.6 (film 0-0.6; colour grain gave 1.7).
+- The other 43 looks: byte-identical to before (3 frames each), and their LUTs reassemble byte-identical. The
+  browser engine matches the PC harness, Colour Ortho included.

@@ -12,12 +12,14 @@ By Almost Dark Studio: https://almostdarkstudio.com
 > not been tested. Use at your own risk.
 
 ## What it does
-- 43 looks in 8 groups: Kodak negative, Cinema, Fuji & Agfa negative, Fuji simulations, Slide,
+- 44 looks in 8 groups: Kodak negative, Cinema, Fuji & Agfa negative, Fuji simulations, Slide,
   Instant, Specialty (Metropolis, Aerochrome-style infrared), Black & white. Film grain per look,
   sized to the photo and with its own grain in each colour layer;
   CineStill 800T is tuned against real scans, with the red-orange halation around lights; 50D has a gentler one.
   **Almost Dark**, in Cinema, is the studio's own low-light look, Vision3 500T as it looks once graded for a film:
   shadows that fall away into black while the subject keeps its light, golden lamplight, soft highlights and a faint warm glow round bright lamps at night. By day it is balanced as if through an 85 filter, as tungsten film is on a film set, so skin stays warm.
+  **Colour Ortho**, also in Cinema, keeps Rollei Ortho 25's tones and a little of the photo's own colour: reds and
+  oranges go dark, shadows inky, whites stay muted, firelight turns amber, with coarse black-and-white grain.
 - Shoot inside the app. The conversion runs in
   the background (about 20 s to a minute per photo on an a7R II: see [Why it takes time](#why-it-takes-time)). When it is done,
   "Developed" and the film's name show for a moment. A quick review of each photo in its look is in Controls (off by
@@ -154,7 +156,7 @@ In menu order (your favourites, if you mark any, come first). The app opens on P
 | Group | Looks |
 |---|---|
 | Kodak negative | Portra 400, Portra 160, Portra 800, Gold 200, UltraMax 400, ColorPlus 200, Ektar 100 |
-| Cinema | Almost Dark, Vision3 500T, Vision3 250D, CineStill 800T, CineStill 50D, Kodak 2383 Print, Fujifilm Eterna |
+| Cinema | Almost Dark, Vision3 500T, Vision3 250D, CineStill 800T, CineStill 50D, Kodak 2383 Print, Fujifilm Eterna, Colour Ortho |
 | Fuji & Agfa negative | Fuji 400H, Fuji Pro 160NS, Reala 100, Superia 400, Superia 1600, Fujicolor C200, Agfa Vista 200, Agfa Ultra 100 |
 | Fuji simulations | Classic Chrome, Classic Negative |
 | Slide | Kodachrome 64, Ektachrome E100, Ektachrome 100VS, Provia 100F, Astia 100F, Velvia 50 |

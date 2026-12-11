@@ -391,6 +391,15 @@ void filmlut_set_grain(int strength) { g_grain = strength < 0 ? 0 : strength > 1
  * and pastel stocks: "a white top is in the upper midtones ... on 800-1600 film you'd still see a faint texture"
  * (outside review, three rounds: 800T and Superia 1600 smooth there, 400H's bright pastel sky cleaner than Portra 400). */
 static int g_gtop = 0;
+/* 1.05: black-and-white grain on a colour look (Colour Ortho, looks.txt grain=bw): the mono grain, its weights and strength,
+ * added to all three channels by the pixel's luminance, so the grain has no colour and the look keeps its own. */
+static int g_grain_bw = 0;
+/* x1.75 (/256): the grain of Colour Ortho's reference film, measured on official stills at 1600 px (flat patches, luma minus blur), is 6-9;
+ * the mono strength, matched to Tri-X and Delta 3200 scans, gave 3-4.4 there even at grain 100, size 300. */
+#ifndef GR_BW_BOOST
+#define GR_BW_BOOST 448
+#endif
+void filmlut_set_grain_bw(int on) { g_grain_bw = on ? 1 : 0; }
 void filmlut_set_grain_top(int amount) { g_gtop = amount < 0 ? 0 : amount > 100 ? 100 : amount; }
 
 /* 0.72: grain size per look, % of the standard (larger = bigger grains). Superia 1600 against Superia 400: "the grains
@@ -427,7 +436,7 @@ void filmlut_set_description(const char *d)
     if (d) for (; d[i] && i < sizeof g_desc - 1; i++) g_desc[i] = (d[i] >= 32 && d[i] < 127) ? d[i] : ' ';
     g_desc[i] = 0;
 }
-void filmlut_set_grain_size(int pct) { g_gsize = pct <= 0 ? 100 : pct < 50 ? 50 : pct > 200 ? 200 : pct; }
+void filmlut_set_grain_size(int pct) { g_gsize = pct <= 0 ? 100 : pct < 50 ? 50 : pct > 300 ? 300 : pct; }   /* 1.05: to 300 (was 200) */
 
 /* 0.72, black and white: Delta 3200's bright skies "should still show texture" (outside review of camera frames). */
 static float mono_soft_top_weight(float t)
@@ -453,20 +462,21 @@ static void grain_tables(lut3d *l)
     const unsigned char *lo = l->t, *hi = l->t + ((size_t)l->n * l->n * l->n - 1) * 3;
     int c, v;
     bspline_init();
+    int mono = l->mono || (g_grain_bw && !l->ir);     /* 1.05: grain=bw uses the black and white curve and strength */
     for (c = 0; c < 3; c++) {
         int b = lo[c], wt = hi[c];
         if (wt - b < 96) { b = 0; wt = 255; }       /* not a usable range (an odd look): absolute tones */
         for (v = 0; v < 256; v++) {
             float t = (float)(v - b) / (float)(wt - b), w;
             t = t < 0 ? 0 : t > 1 ? 1 : t;
-            w = l->ir ? ir_weight(t) : l->mono ? mono_weight(t) : colour_weight(t);
-            if (g_gtop && !l->ir && !l->mono && t > 0.45f) w += (soft_top_weight(t) - w) * (float)g_gtop / 100.0f;
-            if (g_gtop && l->mono && !l->ir && t > 0.65f) w += (mono_soft_top_weight(t) - w) * (float)g_gtop / 100.0f;
+            w = l->ir ? ir_weight(t) : mono ? mono_weight(t) : colour_weight(t);
+            if (g_gtop && !l->ir && !mono && t > 0.45f) w += (soft_top_weight(t) - w) * (float)g_gtop / 100.0f;
+            if (g_gtop && mono && !l->ir && t > 0.65f) w += (mono_soft_top_weight(t) - w) * (float)g_gtop / 100.0f;
             /* 0.59: colour 378 -> 240. The larger, clumped grain shows more at screen size than 0.58's at the same
              * strength: a stop heavier than an 800T scan, "pushed two stops" (outside review). 250 -> 240 after
              * 800T's lifted floor moved its tones up the curve (sky +5%). Black and white keeps 0.58's level, which
              * matched real Delta 3200 and Tri-X scans at screen size: the colour cut left it ~40% under. */
-            l->gtab[c][v] = (int)(g_grain * w * (l->mono ? GR_MONO_SCALE : 240.0f) + 0.5f);   /* <= 100 * 400 */
+            l->gtab[c][v] = (int)(g_grain * w * (mono ? GR_MONO_SCALE : 240.0f) + 0.5f);   /* <= 100 * 400 */
         }
     }
 }
@@ -576,7 +586,20 @@ static inline int bs_next(bs_oct *o)
  * silver grain is irregular clumps with no direction"). A first 0.70 blended with smoothstep: the strands went, but
  * each cell flattened into a small square plateau, "stair-stepped edges ... a coarse pixel lattice" (same review).
  * The B-spline has neither. Colour is unchanged (byte-identical). */
-static void grain_row_mono_ref(const lut3d *lut, unsigned char *px, unsigned int width, unsigned int height, unsigned int y)
+/* bw (1.05, grain=bw): a colour image; the same grain value is added to each channel, scaled by the pixel's luminance. */
+static inline void mono_put(unsigned char *px, int nn, const int *tr, int bw)
+{
+    if (!bw) {
+        int r = px[0] + ((nn * tr[px[0]] + (1 << 20)) >> 21);
+        px[0] = px[1] = px[2] = (unsigned char)(r < 0 ? 0 : r > 255 ? 255 : r);
+    } else {
+        int v = (px[0] * 77 + px[1] * 150 + px[2] * 29) >> 8, d = (nn * tr[v] + (1 << 20)) >> 21, c, r;
+        d = (d * GR_BW_BOOST + (d < 0 ? -128 : 128)) / 256;    /* after the product: tr * nn stays inside an int */
+        for (c = 0; c < 3; c++) { r = px[c] + d; px[c] = (unsigned char)(r < 0 ? 0 : r > 255 ? 255 : r); }
+    }
+}
+
+static void grain_row_mono_ref(const lut3d *lut, unsigned char *px, unsigned int width, unsigned int height, unsigned int y, int bw)
 {
     const int *tr = lut->gtab[0];
     unsigned int x, size = width > height ? width : height;
@@ -589,13 +612,12 @@ static void grain_row_mono_ref(const lut3d *lut, unsigned char *px, unsigned int
     bs_start(&o1, y, step1, step1, 0x3700u, 0x5300u, 0x27d4eb2fu ^ g_seed);
     bs_start(&oz, y, zstep, zstep, 0x6000u, 0x6000u, 0x85ebca6bu ^ g_seed);
     for (x = 0; x < width; x++, px += 3) {
-        int n0 = bs_next(&o0), n1 = bs_next(&o1), cl = bs_next(&oz), r;
+        int n0 = bs_next(&o0), n1 = bs_next(&o1), cl = bs_next(&oz);
         int n = (n0 * GR_W0_MONO + n1 * GR_W1_MONO) >> 8;
         n = (n * GR_LUMA + tri_noise(x, y, 0x165667b1u) * GR_FINE) >> 12;
         n = (n * (1024 + (cl * GR_CLUMP2_MONO >> 16)) >> 10) + (cl * GR_COARSE_MONO >> 12);
         n += (n * (n < 0 ? -n : n) >> 10) * GR_TAIL >> 8;
-        r = px[0] + ((n * tr[px[0]] + (1 << 20)) >> 21);
-        px[0] = px[1] = px[2] = (unsigned char)(r < 0 ? 0 : r > 255 ? 255 : r);
+        mono_put(px, n, tr, bw);
     }
 }
 
@@ -693,7 +715,7 @@ static inline void oct_row_set(oct_row *o, unsigned int y, unsigned int step, un
     o->xoff = xoff; o->step = step; o->seed = seed; o->cy = v >> 16; o->wy = g_bsw[(v >> 8) & 255];
 }
 
-static void grain_row_mono(const lut3d *lut, unsigned char *px, unsigned int width, unsigned int height, unsigned int y)
+static void grain_row_mono(const lut3d *lut, unsigned char *px, unsigned int width, unsigned int height, unsigned int y, int bw)
 {
     const int *tr = lut->gtab[0];
     unsigned int x, x0, size = width > height ? width : height;
@@ -703,7 +725,7 @@ static void grain_row_mono(const lut3d *lut, unsigned char *px, unsigned int wid
     unsigned int step1 = step * GR_OCT_MONO / 10, zstep = step * 2 / 5;
     oct_row o0, o1, oz;
     int b0[GR_CH], b1[GR_CH], bz[GR_CH];
-    if (step1 > 65536 || step > 65536) { grain_row_mono_ref(lut, px, width, height, y); return; }
+    if (step1 > 65536 || step > 65536) { grain_row_mono_ref(lut, px, width, height, y, bw); return; }
     oct_row_set(&o0, y, step, 0, 0, 0x5bd1e995u ^ g_seed);
     oct_row_set(&o1, y, step1, 0x3700u, 0x5300u, 0x27d4eb2fu ^ g_seed);
     oct_row_set(&oz, y, zstep, 0x6000u, 0x6000u, 0x85ebca6bu ^ g_seed);
@@ -713,13 +735,12 @@ static void grain_row_mono(const lut3d *lut, unsigned char *px, unsigned int wid
         oct_run(b1, n, o1.xoff + x0 * o1.step, o1.step, o1.seed, o1.cy, o1.wy);
         oct_run(bz, n, oz.xoff + x0 * oz.step, oz.step, oz.seed, oz.cy, oz.wy);
         for (i = 0, x = x0; i < n; i++, x++, px += 3) {
-            int n0 = b0[i], n1 = b1[i], cl = bz[i], r;
+            int n0 = b0[i], n1 = b1[i], cl = bz[i];
             int nn = (n0 * GR_W0_MONO + n1 * GR_W1_MONO) >> 8;
             nn = (nn * GR_LUMA + tri_noise(x, y, 0x165667b1u) * GR_FINE) >> 12;
             nn = (nn * (1024 + (cl * GR_CLUMP2_MONO >> 16)) >> 10) + (cl * GR_COARSE_MONO >> 12);
             nn += (nn * (nn < 0 ? -nn : nn) >> 10) * GR_TAIL >> 8;
-            r = px[0] + ((nn * tr[px[0]] + (1 << 20)) >> 21);
-            px[0] = px[1] = px[2] = (unsigned char)(r < 0 ? 0 : r > 255 ? 255 : r);
+            mono_put(px, nn, tr, bw);
         }
     }
 }
@@ -806,8 +827,9 @@ static void grain_bench(const lut3d *lut, unsigned int width, unsigned int heigh
 static void grain_row(const lut3d *lut, unsigned char *px, unsigned int width, unsigned int height, unsigned int y)
 {
     if (!g_grain) return;
-    if (g_grain_ref) { if (lut->mono) grain_row_mono_ref(lut, px, width, height, y); else grain_row_colour_ref(lut, px, width, height, y); return; }
-    if (lut->mono) grain_row_mono(lut, px, width, height, y);
+    int bw = !lut->mono && !lut->ir && g_grain_bw;                 /* 1.05: black-and-white grain on a colour look */
+    if (g_grain_ref) { if (lut->mono || bw) grain_row_mono_ref(lut, px, width, height, y, bw); else grain_row_colour_ref(lut, px, width, height, y); return; }
+    if (lut->mono || bw) grain_row_mono(lut, px, width, height, y, bw);
     else grain_row_colour(lut, px, width, height, y);
 }
 

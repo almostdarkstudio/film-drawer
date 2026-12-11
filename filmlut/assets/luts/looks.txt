@@ -12,6 +12,7 @@ cs800t|C8T|CineStill 800T|58|45|Cinema;Cine|-1|3200:65|100|0|Tungsten, red glow 
 cs50d|C5D|CineStill 50D|20|40|Cinema;Cine|-2|5500:65|20|0|Clean daylight cinema, glow
 k2383|K23|Kodak 2383 Print|30|0|Cinema;Cine|0|0|0|0|Cinema print: contrast, deep black
 eterna|ETR|Fujifilm Eterna|30|0|Cinema;Cine|0|0|65|0|Soft, low-contrast cinema film
+colourortho|COR|Colour Ortho|80|0|Cinema;Cine|0|0|40|250|Ortho on colour: dark reds, inky, a little colour|grain=bw
 fuji400h|F4H|Fuji 400H|45|0|Fuji & Agfa negative;Fuji|0|5500:65:60|100|0|Airy pastels, minty greens
 pro160ns|16N|Fuji Pro 160NS|20|0|Fuji & Agfa negative;Fuji|0|5500:65|100|0|Soft and neutral, cool greens
 reala100|R10|Reala 100|25|0|Fuji & Agfa negative;Fuji|0|5500:65|40|0|Natural, true-to-life colour

@@ -21,6 +21,7 @@ public final class Looks {
         public int wb;                   // the film's own balance in kelvin (Controls > White balance: Film); 0 = camera's
         public int wbShare;              // % of each frame's cast a lab scan took out (Film; Film (full) keeps it all)
         public int grainSize;            // grain size, % of the standard (0 = 100; looks.txt field 10)
+        public boolean grainBw;          // 1.05: black-and-white grain on a colour look (looks.txt field 12 "grain=bw")
         public int grainTop;             // colour grain kept in light tones, 0..100 (fast and pastel stocks; looks.txt field 9)
         public int wbRed;                // % push of the cast put back towards amber (FilmBalance redPush; Portra 100)
         public int wbDay;                // 0.74: tungsten looks in daylight, kelvin (the 85 filter); 0 = none
@@ -56,6 +57,7 @@ public final class Looks {
             f.wbDay = wbDay;
             f.grainTop = grainTop;
             f.grainSize = grainSize;
+            f.grainBw = grainBw;
             f.helper = helper;
             f.original = this;
             return f;
@@ -124,9 +126,10 @@ public final class Looks {
                 }
                 lk.grainTop = num(p, 8);                         // 0.70: colour grain kept in light tones
                 if (p.length > 9) {                              // 0.72: grain size %
-                    try { lk.grainSize = Math.max(50, Math.min(200, Integer.parseInt(p[9].trim()))); } catch (NumberFormatException e) { lk.grainSize = 0; }
+                    try { lk.grainSize = Math.max(50, Math.min(300, Integer.parseInt(p[9].trim()))); } catch (NumberFormatException e) { lk.grainSize = 0; }   // 1.05: to 300
                 }
                 if (p.length > 10) lk.helper = p[10].trim();     // 0.93: character helper
+                if (p.length > 11) lk.grainBw = p[11].trim().equals("grain=bw");   // 1.05
                 all.add(lk);
             }
         }

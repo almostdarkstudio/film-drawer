@@ -40,6 +40,8 @@ public final class Native {
 
     /** Grain size for the next conversion, % of the standard (50..200; 0 = 100). */
     public static native void setGrainSize(int pct);
+    /** 1.05: black-and-white grain on a colour look (looks.txt field 12 "grain=bw": Colour Ortho). */
+    public static native void setGrainBw(boolean on);
 
     /** Halation (CineStill glow around light sources) for the next conversion, 0 (off) .. 100. */
     public static native void setHalation(int strength);

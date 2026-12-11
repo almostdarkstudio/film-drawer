@@ -29,7 +29,7 @@ $Out = Join-Path $App "web\engine"
 New-Item -ItemType Directory -Force $Out | Out-Null
 $exports = "_fd_apply,_fd_preview,_fd_adobe_lut,_fd_crop_window,_fd_film_balance,_fd_message,_fd_free,_malloc,_free," +
            "_filmlut_progress,_filmlut_cancel,_filmlut_stats,_filmlut_set_grain,_filmlut_set_grain_top," +
-           "_filmlut_set_grain_size,_filmlut_set_crop,_filmlut_set_format,_filmlut_set_description," +
+           "_filmlut_set_grain_size,_filmlut_set_grain_bw,_filmlut_set_crop,_filmlut_set_format,_filmlut_set_description," +
            "_filmlut_set_halation,_filmlut_set_scale,_filmlut_glow_start,_filmlut_glow_cancel,_filmlut_photo_ev"
 & $Emcc @common @srcs "$Web\filmlut_wasm.c" -o "$Out\filmlut.js" `
     -sMODULARIZE=1 -sEXPORT_ES6=1 -sEXPORT_NAME=FilmLut "-sENVIRONMENT=web,worker" `

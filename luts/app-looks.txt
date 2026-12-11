@@ -76,6 +76,14 @@ cs800t      58   100  45   -1  wb=3200:65  gtop=100
 cs50d       20   100  40   -2  wb=5500:65  gtop=20
 k2383       30   80
 eterna      30  gtop=65
+# 1.05 Colour Ortho (colourortho.py): Ortho 25's tones with a fifth of the colour kept, inky shadows; black-and-white
+# style grain, coarse (the film it was inspired by laid black-and-white grain over colour 35 mm). Grain 50: at 1600 px
+# the official stills measure 9-14 (luma minus blur, mid-tones), ours 8-14 at 45. Then (the user: "needs heavier grain")
+# flat-patch grain at 1600 px: the stills 6-9, ours 3-5 even at 100/200 (42 MP averages fine grain away when viewed small),
+# 85/200 then showed colour speckle (colour grain's chroma grows with size), where the film's grain is black and white.
+# 1.05 engine: grain=bw (black-and-white grain on a colour look, x1.75 strength) and sizes to 300. Grain 80, size 250:
+# daylight flat patches 6.5 at 1600 px (stills 5.7-9.0), colour speckle 0.6 (stills 0-0.6; colour grain 85/200 was 1.7).
+colourortho 80  gtop=40  gsize=250  grain=bw
 ## Fuji & Agfa negative | Fuji
 fuji400h    45  wb=5500:65:60  gtop=100
 pro160ns    20  wb=5500:65  gtop=100

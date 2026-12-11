@@ -84,6 +84,7 @@ function convert(m) {
   M._filmlut_set_halation(m.halation);
   M._filmlut_set_grain_top(m.look.grainTop);
   M._filmlut_set_grain_size(m.look.grainSize);
+  M._filmlut_set_grain_bw(m.look.grainBw ? 1 : 0);
   M._filmlut_set_crop(0);
   M._filmlut_set_format(m.format || 0);
   const d = str(m.description || ""); M._filmlut_set_description(d); M._free(d);

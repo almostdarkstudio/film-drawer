@@ -34,7 +34,8 @@ async function loadLooks() {
     const kelvin = (v) => { const k = parseInt(v); return k >= 2500 && k <= 9900 ? k : 0; };
     const wb = (p[7] || "").split(":"), share = parseInt(wb[1]), red = parseInt(wb[2]);
     return { id: p[0], name: p[2], grain: n(3), halation: n(4), group: (p[5] || "").split(";")[0],
-             grainTop: n(8), grainSize: size ? Math.max(50, Math.min(200, size)) : 0, helper: p[10] || "", lut: null,
+             grainTop: n(8), grainSize: size ? Math.max(50, Math.min(300, size)) : 0, helper: p[10] || "", lut: null,
+             grainBw: (p[11] || "") === "grain=bw",
              wb: kelvin(wb[0]), wbShare: wb.length > 1 && !isNaN(share) ? Math.max(0, Math.min(100, share)) : 65,
              wbRed: wb.length > 2 && !isNaN(red) ? Math.max(0, Math.min(150, red)) : 0, wbDay: wb.length > 3 ? kelvin(wb[3]) : 0 };
   });
@@ -58,7 +59,7 @@ function look() { return looks[+$("look").value]; }
 
 async function lookMsg(lk) {                                     // what the worker needs of a look
   return { id: lk.id, lut: await lutOf(lk), wb: lk.wb, wbShare: lk.wbShare, wbRed: lk.wbRed, wbDay: lk.wbDay,
-           grainTop: lk.grainTop, grainSize: lk.grainSize };
+           grainTop: lk.grainTop, grainSize: lk.grainSize, grainBw: lk.grainBw };
 }
 
 function wbLine(lk, note) {                                      // what White balance did, in a few words
