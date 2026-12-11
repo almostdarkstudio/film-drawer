@@ -13,6 +13,7 @@ Film Drawer's looks in a web browser, developed by the camera app's own engine (
 | `filmlut/assets/luts/` | the looks, shared with the camera app; copied into the site when it is built |
 | `web/` | the page (`index.html`, `app.js`), the worker that runs the engine, `_headers` |
 | `web/engine/` | the built engine, committed, with `BUILD.json` |
+| `web/fonts/` | Merriweather 900 and IBM Plex Mono, cut down to Latin, as WOFF2 (SIL Open Font License, texts alongside). Served from the site, so the page loads nothing from elsewhere |
 
 ## Deploying (Cloudflare, from GitHub)
 

@@ -16,7 +16,7 @@ from pathlib import Path
 WEB = Path(__file__).resolve().parent
 APP = WEB.parent
 SITE = APP / "build" / "site"
-PAGES = ["index.html", "app.js", "worker.js", "_headers"]
+PAGES = ["index.html", "app.js", "worker.js", "_headers", "icon.png"]
 
 
 ENGINE_SOURCE = ["native/filmlut.c", "native/filmlut_balance.c", "native/filmlut.h", "native/web/filmlut_wasm.c"]
@@ -47,6 +47,7 @@ def build():
     (SITE / "luts").mkdir(parents=True)
     for p in PAGES: shutil.copy2(WEB / p, SITE / p)
     shutil.copytree(eng, SITE / "engine", ignore=shutil.ignore_patterns("BUILD.json"))
+    shutil.copytree(WEB / "fonts", SITE / "fonts")
     luts = APP / "filmlut" / "assets" / "luts"
     for f in luts.iterdir():
         if f.suffix in (".lut", ".txt"): shutil.copy2(f, SITE / "luts" / f.name)
@@ -55,7 +56,7 @@ def build():
 
 
 class Isolated(http.server.SimpleHTTPRequestHandler):
-    extensions_map = {**http.server.SimpleHTTPRequestHandler.extensions_map, ".wasm": "application/wasm", ".js": "text/javascript"}
+    extensions_map = {**http.server.SimpleHTTPRequestHandler.extensions_map, ".wasm": "application/wasm", ".js": "text/javascript", ".woff2": "font/woff2"}
     def end_headers(self):
         self.send_header("Cross-Origin-Opener-Policy", "same-origin")
         self.send_header("Cross-Origin-Embedder-Policy", "require-corp")
