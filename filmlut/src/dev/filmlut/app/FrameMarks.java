@@ -29,6 +29,7 @@ final class FrameMarks extends View {
     FrameMarks(Context c, Focus.BoxView box) {
         super(c);
         this.box = box;
+        box.marks = this;
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeCap(Paint.Cap.SQUARE);
     }

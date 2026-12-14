@@ -170,18 +170,37 @@ final class Focus {
     void refresh() {
         if (cam == null) return;
         boolean wide = false, mf = false;
+        float aspect = 1.5f;
         try {
             Camera.Parameters p = cam.getNormalCamera().getParameters();
             CameraEx.ParametersModifier m = cam.createParametersModifier(p);
             area = m.getFocusAreaMode();
             spot = xy(m);
             wide = "16:9".equals(p.get("image-aspect"));
+            aspect = aspectOf(p.get("image-aspect"));
             mf = "manual".equals(p.getFocusMode());
         } catch (Throwable t) { log("read failed: " + t); }
         try { infos = cam.getFocusAreaInfos(wide ? 1 : 0); } catch (Throwable t) { infos = null; log("no boxes: " + t); }
         dump();
-        view.aspect = wide ? 16f / 9 : 1.5f;
+        if (view.aspect != aspect) {               // 1.06: the frame marks are drawn once: redraw them in the new shape
+            view.aspect = aspect;
+            if (view.marks != null) view.marks.postInvalidate();
+        }
         showBoxes(mf);
+    }
+
+    /**
+     * 1.06: the picture's shape on the screen from image-aspect ("3:2", "16:9", and on compacts "4:3" and "1:1"). Until
+     * 1.05 anything not 16:9 was taken as 3:2: on the HX60 at 4:3 its live view fills the 640x480 screen and the marks
+     * were drawn in a 640x427 box (the user: "too small for the screen"). Unknown or missing: 3:2, as before.
+     */
+    static float aspectOf(String s) {
+        try {
+            int c = s.indexOf(':');
+            float a = Float.parseFloat(s.substring(0, c)) / Float.parseFloat(s.substring(c + 1));
+            if (a >= 0.5f && a <= 3f) return a;
+        } catch (Throwable ignored) {}
+        return 1.5f;
     }
 
     private void showBoxes(boolean mf) {
@@ -374,6 +393,7 @@ final class Focus {
         private boolean wide, moving, failed;
         private int[] focused;                     // null = not in focus; otherwise the wide boxes that locked
         float aspect = 1.5f;
+        View marks;                                // 1.06: FrameMarks, drawn in this shape
 
         BoxView(Context c) {
             super(c);

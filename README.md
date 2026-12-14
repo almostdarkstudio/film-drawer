@@ -11,7 +11,8 @@ By Almost Dark Studio: https://almostdarkstudio.com
 
 <a href='https://ko-fi.com/R6I02B7OBL' target='_blank'><img height='36' style='border:0px;height:36px;' src='https://storage.ko-fi.com/cdn/kofi6.png?v=6' border='0' alt='Buy Me a Coffee at ko-fi.com' /></a>
 
-> **Tested cameras:** the **Sony a7R II** (developed on it) and the original **a7** (one user, up to 0.52; slower there).
+> **Tested cameras:** the **Sony a7R II** (developed on it), the original **a7** (one user, up to 0.52; slower there)
+> and the **DSC-HX60** compact (from 1.06; its zoom lever zooms the lens).
 > Every other body that runs PlayMemories apps (a7R, a7S, a7 II, a7S II, a5100, a6000, a6300, a6500, NEX-5T, NEX-6,
 > RX100 III-V, RX10 III and others) is **untested**: it may work, partly work, or not at all. If you try one, please
 > [tell us](../../issues/new/choose). Use at your own risk.

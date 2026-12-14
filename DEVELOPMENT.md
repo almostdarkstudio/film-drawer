@@ -1813,3 +1813,23 @@ An outside review of a dusk-and-daylight set (little artificial light, so colour
   Tri-X in mids, 1.08x in light tones), so HP5 stays the grainier of the two.
 - Second review: ship all three; it suggested a finer, crisper Tri-X grain. Not taken: at viewing size real Tri-X scans
   clump slightly more than HP5's (lag-1 0.44 vs 0.39), and ours already match (0.45, 0.41).
+
+## 1.06 (first compact: Sony DSC-HX60, firmware 2.10)
+
+- Installed and opened, but every photo in the browser said "Cannot read" and shots were not converted. Its trace
+  showed the photo `_DSC~555.JPG`: the card had been opened on a Mac, which leaves a 4 KB AppleDouble file
+  (`._DSC06183.JPG`) beside each photo; the HX60 cannot read long names and lists them by their short names. They
+  ended in .JPG, so they were taken for photos, and `~555` sorted as the newest. The HX60 also keeps `DCIM/MISC`
+  (video index), which sorted after `100MSDCF` and was watched for new shots instead of it.
+- `Photos`: only DCF names count: photo folders `[1-9][0-9]{2}[A-Z0-9_]{5}`, photos `[A-Z0-9_]{4}[0-9]{4}.JPG`
+  (DSC01234, _DSC1234). Converted names fit the same pattern. The a7R II's photos all fit, so nothing changes there
+  unless a Mac has touched the card.
+- Also from its logs: no NEON (slower conversions), ~2.5 MB of free system memory while browsing, Android clock at
+  1970 (date folders), zoom lever keys 610 / 611 / 645 not used yet.
+- Zoom lever (610 T, 611 W, 645 released; directions confirmed by the user): drives the lens zoom while shooting.
+  Camera.Parameters says zoom-supported=false, so CameraEx's startZoom / stopZoom and its TELE / WIDE constants are
+  looked up on the camera (the compile stubs have none); what was found goes to TRACE.TXT, and PARAMS.TXT now also
+  lists CameraEx's methods and int constants.
+- Frame marks: the picture's shape from image-aspect (4:3, 1:1 as well as 3:2, 16:9). At 4:3 the HX60's live view
+  fills the 640x480 screen; the marks were drawn for 3:2 (the user: "too small for the screen size"). They are
+  redrawn when the shape changes. 3:2 and 16:9 as before.

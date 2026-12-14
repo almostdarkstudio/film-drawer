@@ -82,6 +82,8 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
      *  magnifier as the camera's own MF Assist does (the user: on the camera's screen it does; in the app it did not);
      *  it closes MF_ASSIST_MS after the ring stops. */
     private static final int K_FOCUS_RING = 655;
+    /** 1.06: a compact's zoom lever (DSC-HX60, from its DEBUG.TXT keys, confirmed by the user): T, W, released. */
+    private static final int K_ZOOM_TELE = 610, K_ZOOM_WIDE = 611, K_ZOOM_OFF = 645;
     private static final int MF_ASSIST_MS = 2000;
     private boolean magAuto;                             // opened by the ring: closes by itself
     private long ringCheckedAt;
@@ -1210,7 +1212,74 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
         else setNote("Some camera settings not back yet");
     }
 
+    // ---------------------------------------------------------------- 1.06: zoom lever (compacts)
+
+    private int zoomDir;                       // 1 tele, -1 wide, 0 stopped
+    private java.lang.reflect.Method zoomStart, zoomStop;
+    private Object[] zoomTele, zoomWide;
+    private boolean zoomLooked;
+
+    /**
+     * The lever drives the lens zoom as on the camera's own screen. Camera.Parameters says zoom-supported=false on the
+     * HX60, so it goes through CameraEx, looked up on the camera (the compile-time stubs have no zoom): startZoom /
+     * stopZoom, with the TELE / WIDE constants it defines. The camera repeats key-down while the lever is held; one start
+     * per direction, stop on release (645). What was found and called goes to TRACE.TXT (DEBUG.TXT).
+     */
+    private void zoomLens(int dir) {
+        if (camera == null || dir == zoomDir) return;
+        if (!zoomLooked) findZoom();
+        try {
+            if (zoomDir != 0 && zoomStop != null) zoomStop.invoke(camera);
+            zoomDir = 0;
+            if (dir != 0) {
+                Object[] a = dir > 0 ? zoomTele : zoomWide;
+                if (zoomStart == null || a == null) { setNote("Zoom: not available in the app"); return; }
+                zoomStart.invoke(camera, a);
+                zoomDir = dir;
+            }
+        } catch (Throwable t) {
+            Throwable c = t.getCause() != null ? t.getCause() : t;
+            Diag.trace("zoom " + dir + ": " + c);
+            setNote("Zoom: " + c.getClass().getSimpleName());
+        }
+    }
+
+    private void findZoom() {
+        zoomLooked = true;
+        StringBuilder seen = new StringBuilder("zoom methods:");
+        Integer tele = null, wide = null;
+        try {
+            for (java.lang.reflect.Field f : CameraEx.class.getFields()) {
+                String n = f.getName().toUpperCase();
+                if (!java.lang.reflect.Modifier.isStatic(f.getModifiers()) || f.getType() != int.class || !n.contains("ZOOM")) continue;
+                int v = f.getInt(null);
+                seen.append(' ').append(f.getName()).append('=').append(v);
+                if (n.contains("TELE") && (tele == null || n.contains("DIRECTION"))) tele = v;
+                if (n.contains("WIDE") && (wide == null || n.contains("DIRECTION"))) wide = v;
+            }
+            for (java.lang.reflect.Method m : CameraEx.class.getMethods()) {
+                String n = m.getName();
+                if (!n.toLowerCase().contains("zoom")) continue;
+                seen.append(' ').append(n).append(java.util.Arrays.toString(m.getParameterTypes()));
+                Class<?>[] p = m.getParameterTypes();
+                if (n.equals("stopZoom") && p.length == 0) zoomStop = m;
+                if (n.equals("startZoom") && p.length >= 1 && p.length <= 2 && p[0] == int.class && (p.length == 1 || p[1] == int.class)) zoomStart = m;
+            }
+        } catch (Throwable t) {
+            seen.append(" (").append(t).append(')');
+        }
+        if (zoomStart != null && tele != null && wide != null) {
+            int speed = 1;
+            try { speed = Math.max(1, camera.getNormalCamera().getParameters().getInt("max-zoom-speed")); } catch (Throwable ignored) {}
+            boolean two = zoomStart.getParameterTypes().length == 2;
+            zoomTele = two ? new Object[]{tele, speed} : new Object[]{tele};
+            zoomWide = two ? new Object[]{wide, speed} : new Object[]{wide};
+        }
+        Diag.trace(seen + " | using " + (zoomTele == null ? "none" : zoomStart.getName() + " tele=" + tele + " wide=" + wide));
+    }
+
     private void closeCamera() {
+        if (zoomDir != 0) zoomLens(0);
         ui.removeCallbacks(retryLive);
         ui.removeCallbacks(reopenLive);
         ui.removeCallbacks(startLiveLater);
@@ -1503,6 +1572,17 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
             java.util.Arrays.sort(names);
             String last = null;
             for (String n : names) { if (!n.equals(last)) w.write(n + "\n"); last = n; }
+            // 1.06: CameraEx itself (zoom and other calls a new camera may have), with argument types, and its int constants
+            w.write("\nCameraEx methods:\n");
+            java.lang.reflect.Method[] cm = CameraEx.class.getMethods();
+            String[] sig = new String[cm.length];
+            for (int i = 0; i < cm.length; i++) sig[i] = cm[i].getName() + java.util.Arrays.toString(cm[i].getParameterTypes());
+            java.util.Arrays.sort(sig);
+            for (String s : sig) w.write(s + "\n");
+            w.write("\nCameraEx int constants:\n");
+            for (java.lang.reflect.Field f : CameraEx.class.getFields()) {
+                if (java.lang.reflect.Modifier.isStatic(f.getModifiers()) && f.getType() == int.class) w.write(f.getName() + "=" + f.getInt(null) + "\n");
+            }
             w.close();
         } catch (Throwable t) {
             flash("Parameter dump failed: " + t, 3000);
@@ -3354,6 +3434,12 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
                 return true;
             }
             if (!picking && isWheel(sc) && !wheelIsIso()) return true;   // 0.92: Wheel: Off
+        }
+        if (!browsing && (event.getScanCode() == K_ZOOM_TELE || event.getScanCode() == K_ZOOM_WIDE || event.getScanCode() == K_ZOOM_OFF)) {
+            int sc = event.getScanCode();
+            if (sc == K_ZOOM_OFF) zoomLens(0);
+            else if (event.getRepeatCount() == 0) zoomLens(sc == K_ZOOM_TELE ? 1 : -1);
+            return true;
         }
         if (!browsing && isWheel(event.getScanCode()) && wheelIsIso()) {
             stepIso(event.getScanCode() == WHEEL_CW || event.getScanCode() == D3_CW ? 1 : -1);   // looks are still on Up/Down

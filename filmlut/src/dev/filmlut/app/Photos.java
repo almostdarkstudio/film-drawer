@@ -29,19 +29,31 @@ public final class Photos {
         return Environment.getExternalStorageDirectory();
     }
 
-    /** DCIM sub-folders, sorted by name (100MSDCF, 101MSDCF, ...). */
+    /**
+     * DCIM photo folders (DCF: 3-digit number + 5 characters, 100MSDCF, 101MSDCF, ...), sorted by name. 1.06: only those;
+     * the HX60 also keeps DCIM/MISC (video index), which sorted after 100MSDCF and was taken for the newest folder.
+     */
     public static File[] folders() {
         File[] dirs = new File(sd(), "DCIM").listFiles();
         if (dirs == null) return new File[0];
         List<File> out = new ArrayList<File>();
-        for (File d : dirs) if (d.isDirectory()) out.add(d);
+        for (File d : dirs) if (d.isDirectory() && d.getName().toUpperCase().matches("[1-9][0-9]{2}[A-Z0-9_]{5}")) out.add(d);
         File[] a = out.toArray(new File[out.size()]);
         Arrays.sort(a);
         return a;
     }
 
+    /**
+     * A photo's name (DCF: 4 characters + 4-digit number, .JPG): DSC01234.JPG, _DSC1234.JPG (Adobe RGB). 1.06: macOS
+     * leaves a 4 KB "._DSC01234.JPG" beside every photo it opens; a camera that cannot read long names (HX60) lists it
+     * as _DSC~123.JPG, which failed to read ("Cannot read") and sorted as the newest photo. Converted names fit too.
+     */
+    public static boolean isPhotoName(String n) {
+        return n.length() == 12 && n.toUpperCase().matches("[A-Z0-9_]{4}[0-9]{4}\\.JPG");
+    }
+
     public static boolean isJpeg(File f) {
-        return f.getName().toUpperCase().endsWith(".JPG");
+        return isPhotoName(f.getName());
     }
 
     /** JPEG file NAMES in a folder: one directory read, no per-file stat (cheap on a full card). */
@@ -49,7 +61,7 @@ public final class Photos {
         String[] names = folder.list();
         if (names == null) return new String[0];
         List<String> out = new ArrayList<String>();
-        for (String n : names) if (n.toUpperCase().endsWith(".JPG")) out.add(n);
+        for (String n : names) if (isPhotoName(n)) out.add(n);
         String[] a = out.toArray(new String[out.size()]);
         Arrays.sort(a);
         return a;
