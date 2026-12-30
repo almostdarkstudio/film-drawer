@@ -1861,3 +1861,22 @@ Speed only: byte-identical to 1.06. Not yet timed on the camera.
   (a third of all colours, 44 looks); YCbCr to RGB for all 16.7M. ARM code (24 rows of one photo, Portra 400 and Tri-X):
   each stage's output equal to 1.06's; the glow was not run there. Web engine: 50 conversions (44 looks) equal to 1.06.
 - The web engine (web/engine) is rebuilt from this source.
+
+## 1.08: faster glow, same pixels
+Speed only: byte-identical to 1.07. Not yet timed on the camera.
+- Glow on each row (halo_cells, bloom_cells): map cell by map cell, not pixel by pixel; one-byte terms from tables, no
+  divisions whose result is clamped away, whole cells without glow skipped. ARM instructions per pixel where everything
+  glows (a made-up map): halation 426 -> 281, Aerochrome's bloom 144 -> 81, white bloom 118 -> 73. halo_row's old loop is
+  the fallback for unusual settings.
+- The early start (0.90) now also covers the bloom looks (Infrared, Aerochrome): their reduced decode does not depend on
+  the look (bloom_src), so it runs during the card check; the look's part follows in the conversion (bloom_finish).
+  Native.glowStart(path, bloom). Its map takes half the memory (16-bit sums).
+- Glow map: no strip-light blurs unless a light is over g_big_ref; empty rows skipped in box_blur; bloom's three blurs side
+  by side.
+- Not changed: the reduced decode itself. Over half of it is Huffman decoding, which has to run in order.
+- Test tools (kept with the private test photos, not in this repo):
+  - regress.sh: this source against a baseline build, byte for byte. `regress.sh baseline` before a change, `regress.sh`
+    after it (232 comparisons, ~2.5 min; or one of looks / options / glow / robust). Needs the private photos.
+  - unit_test.c: quantiser, packed looks and YCbCr to RGB against the plain formulas (regress.sh runs it).
+  - arm/count.sh: ARM instructions per pixel by stage and function, and a hash of the pixels after each.
+- publish.sh stops if the website's engine is older than filmlut.c, or was not copied into the repo.

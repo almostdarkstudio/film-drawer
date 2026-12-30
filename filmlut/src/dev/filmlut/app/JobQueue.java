@@ -247,12 +247,12 @@ public final class JobQueue {
     /** A job's look as the conversion gets it: film balance and filter applied. */
     private static final class Prep { byte[] lut; String note; boolean filtered; }
 
-    /** Reads the photo only. glow (0.90): also start its halation map (colour looks; Native.apply takes it). */
+    /** Reads the photo only. glow (0.90): also start its glow map (Native.apply takes it). */
     private Prep prepare(Job job, boolean glow) throws Exception {
         Prep p = new Prep();
         byte[] lut = looks.lut(job.look);
-        if (glow && job.look.halation > 0 && !BwFilter.isMono(lut) && !"aerochrome".equals(job.look.id))
-            Native.glowStart(job.in.getAbsolutePath());
+        if (glow && job.look.halation > 0)                 // 1.08: the bloom looks (Infrared, Aerochrome) too
+            Native.glowStart(job.in.getAbsolutePath(), BwFilter.isMono(lut) || "aerochrome".equals(job.look.id));
         if (job.wbMode > 0 && job.look.wb > 0) {
             // White balance: Film (0.64): the film's cast put back from what auto chose (FilmBalance)
             FilmBalance.Result fb = FilmBalance.apply(lut, job.in, job.look.filmK(job.in.getAbsolutePath()), job.wbMode == 1 ? job.look.wbShare / 100.0 : 0, job.look.wbRed / 100.0);

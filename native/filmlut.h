@@ -73,6 +73,7 @@ void filmlut_set_grain_bw(int on);           /* 1.05: black-and-white grain on a
 /* 0.75: the next conversions keep the centre 1/(pct/100) of the frame (Viewfinder: Frame lines); 100 or less = all. */
 void filmlut_set_crop(int pct);
 void filmlut_glow_start(const char *path);   /* 0.90: start this photo's halation map now (after the setters); the next apply takes it */
+void filmlut_glow_start_for(const char *path, int bloom);   /* 1.08: bloom 1: for a black and white or colour infrared look (its glow map) */
 void filmlut_glow_cancel(void);              /* ... or drop it */
 void filmlut_set_format(int f);          /* 0.89: 0 35 mm, 1 4:3, 2 6x4.5, 3 6x6, 4 6x7, 5 6x9, 6 XPan */
 /* 1.05: the part of path the next conversion keeps (with the format and Frame lines set now), as fractions of the

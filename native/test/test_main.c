@@ -118,7 +118,7 @@ int main(int argc, char **argv)
             double t0;
             int rc;
             /* 0.90: FILMLUT_PRESTART=1: the glow map started ahead, as the app does; =2: for another photo (must be dropped) */
-            if (getenv("FILMLUT_PRESTART")) filmlut_glow_start(atoi(getenv("FILMLUT_PRESTART")) == 2 ? argv[4] : argv[2]);
+            if (getenv("FILMLUT_PRESTART")) filmlut_glow_start_for(atoi(getenv("FILMLUT_PRESTART")) == 2 ? argv[4] : argv[2], getenv("FILMLUT_PREBLOOM") != NULL);
             t0 = now();
             rc = filmlut_apply(argv[2], argv[3], lut, len, 95, msg, sizeof msg);
             tmp_name(argv[3], tmp);

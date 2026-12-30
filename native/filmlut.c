@@ -1242,6 +1242,7 @@ typedef struct {
     int *cx;
     float *cwx, *gmax, *kmax;
     float *sf;                  /* 0.88: share of the glow that is a strip light's band (NULL: none) */
+    int *cs;                    /* 1.08: cs[j]: the first column of map cell j or later (halo_cells) */
     float *kd;                  /* 0.88: white-hot cores dilated one cell (the band starts outside them) */
     float *kn;                  /* 0.94 test: nearness to a white-hot core, 0..1 (NULL: not built) */
     double t_dec;               /* 0.90: seconds the reduced decode took (LOG.TXT) */
@@ -1250,6 +1251,7 @@ typedef struct {
 
 static void halo_free(halo_t *H)
 {
+    free(H->cs); H->cs = NULL;
     free(H->g); free(H->c); free(H->k); free(H->cx); free(H->cwx); free(H->gmax); free(H->kmax); free(H->sf); free(H->kd); free(H->kn);
     H->g = H->c = H->k = H->cwx = H->gmax = H->kmax = H->sf = H->kd = H->kn = NULL;
     H->cx = NULL;
@@ -1257,6 +1259,7 @@ static void halo_free(halo_t *H)
 }
 
 /* Before any halo_row() for this width, on one thread. Without memory, halo_row() works it out per pixel as before. */
+static void glow_tables(void);
 static void halo_prepare(halo_t *H, unsigned int width)
 {
     unsigned int x;
@@ -1291,6 +1294,13 @@ static void halo_prepare(halo_t *H, unsigned int width)
         H->gmax[i] = g;
         H->kmax[i] = k;
     }
+    free(H->cs);
+    if ((H->cs = (int *)malloc((H->w + 1) * sizeof(int))) != NULL)
+        for (i = 0, x = 0; i <= H->w; i++) {
+            while (x < width && H->cx[x] < i) x++;
+            H->cs[i] = (int)x;
+        }
+    glow_tables();
     H->cw = width;
 }
 
@@ -1299,10 +1309,15 @@ static void box_blur(float *a, float *tmp, int w, int h, int r)
 {
     int pass, x, y;
     float *col = (float *)malloc(((size_t)w * h + w) * sizeof(float));   /* 0.90: column sums, then the output */
+    unsigned char *empty = (unsigned char *)calloc(h, 1);   /* 1.08: rows of zeros (most of a map at night): nothing to blur or add */
     for (pass = 0; pass < 3; pass++) {
         for (y = 0; y < h; y++) {                       /* horizontal */
             float *row = a + (size_t)y * w, acc = 0;
             int n = 0;
+            if (empty) {
+                for (x = 0; x < w && row[x] == 0; x++) ;
+                if ((empty[y] = x == w)) { memset(row, 0, (size_t)w * sizeof(float)); continue; }
+            }
             for (x = -r; x <= r; x++) if (x >= 0 && x < w) { acc += row[x]; n++; }
             for (x = 0; x < w; x++) {
                 tmp[x] = acc / n;
@@ -1321,14 +1336,14 @@ static void box_blur(float *a, float *tmp, int w, int h, int r)
             for (x = 0; x < w; x++) col[x] = 0;
             for (y = 0; y <= r && y < h; y++) {
                 const float *row = a + (size_t)y * w;
-                for (x = 0; x < w; x++) col[x] += row[x];
+                if (!(empty && empty[y])) for (x = 0; x < w; x++) col[x] += row[x];
                 n++;
             }
             for (y = 0; y < h; y++) {
                 float *out = o + (size_t)y * w;
                 for (x = 0; x < w; x++) out[x] = col[x] / n;
-                if (y - r >= 0) { const float *row = a + (size_t)(y - r) * w; for (x = 0; x < w; x++) col[x] -= row[x]; n--; }
-                if (y + r + 1 < h) { const float *row = a + (size_t)(y + r + 1) * w; for (x = 0; x < w; x++) col[x] += row[x]; n++; }
+                if (y - r >= 0) { const float *row = a + (size_t)(y - r) * w; if (!(empty && empty[y - r])) for (x = 0; x < w; x++) col[x] -= row[x]; n--; }
+                if (y + r + 1 < h) { const float *row = a + (size_t)(y + r + 1) * w; if (!(empty && empty[y + r + 1])) for (x = 0; x < w; x++) col[x] += row[x]; n++; }
             }
             memcpy(a, o, (size_t)w * h * sizeof(float));
         } else
@@ -1344,7 +1359,7 @@ static void box_blur(float *a, float *tmp, int w, int h, int r)
             for (y = 0; y < h; y++) a[(size_t)y * w + x] = tmp[y];
         }
     }
-    free(col);
+    free(col); free(empty);
 }
 
 typedef struct { struct jpeg_error_mgr pub; jmp_buf jump; } halo_err;
@@ -1555,6 +1570,7 @@ typedef struct {
     float A, C, rs;
     const float *src, *blob, *strip, *prox;
     const int *lab;
+    int band;                       /* 1.08: a strip band to work out */
     float *a;                           /* in: the sources; out: this stage's glow */
     float *tmp;                         /* its own blur line */
     float *sbm;                         /* stage 0, out: the strips' band (malloc'd) or NULL */
@@ -1607,7 +1623,7 @@ static void *halo_stage(void *arg)
         }
         a[i] = src[i] > 0 ? src[i] * wn : 0.0f;
     }
-    if (k == 0 && g_strips && lab && (sbm = S->sbm = (float *)malloc(n * sizeof(float))) != NULL) {
+    if (k == 0 && g_strips && lab && S->band && (sbm = S->sbm = (float *)malloc(n * sizeof(float))) != NULL) {
         /* 0.88: the strips' band: their share of the tight light, spread the same way */
         for (i = 0; i < n; i++) sbm[i] = prox ? a[i] * prox[i]
                                      : lab[i] >= 0 && blob[lab[i]] > g_big_ref ? a[i] * (strip ? strip[6 * lab[i]] : 1.0f) : 0.0f;
@@ -1807,8 +1823,12 @@ static int halo_build(const char *path, halo_t *H, int strength, int use_preview
                 }
                 if (!blob) { free(lab); lab = NULL; }
             }
+            /* 1.08: the strip band (prox, sbm) is 0 everywhere unless one light is larger than g_big_ref
+             * (before blob is scaled by rs below, as prox takes it): no blurs for it */
+            int big_any = 0;
+            for (i = 0; blob && i < (size_t)nbl; i++) if (blob[i] > g_big_ref) big_any = 1;
             float *prox = NULL;
-            if (g_strips && lab && blob && (prox = (float *)malloc(n * sizeof(float))) != NULL) {
+            if (big_any && g_strips && lab && blob && (prox = (float *)malloc(n * sizeof(float))) != NULL) {
                 /* 0.88: how much each cell belongs to a strip light: its own core's elongation; a cell outside any core
                  * (a dimmer stretch of the tube) the strips' weight nearby, fading out with distance; a lamp of its own 0 */
                 float *bsw = (float *)malloc(n * sizeof(float)), *bc = (float *)malloc(n * sizeof(float));
@@ -1849,7 +1869,7 @@ static int halo_build(const char *path, halo_t *H, int strength, int use_preview
                 for (k = 0; k < 3; k++) {
                     st[k].k = k; st[k].w = H->w; st[k].h = H->h; st[k].r = rk[k]; st[k].n = n;
                     st[k].A = Ak[k]; st[k].C = Ck[k]; st[k].rs = rs;
-                    st[k].src = src; st[k].blob = blob; st[k].strip = strip; st[k].prox = prox; st[k].lab = lab;
+                    st[k].src = src; st[k].blob = blob; st[k].strip = strip; st[k].prox = prox; st[k].lab = lab; st[k].band = big_any;
                     st[k].a = acc[k]; st[k].tmp = tm[k]; st[k].sbm = NULL;
                 }
                 for (k = 1; k < 3; k++)
@@ -1889,7 +1909,9 @@ static int halo_build(const char *path, halo_t *H, int strength, int use_preview
             float g1 = g_halo_round ? t[i] : HAL_C1 * (float)pow(t[i] > 0 ? A1 * t[i] : 0.0f, HAL_P);
             float g2 = g_halo_round ? mid[i] : HAL_C2 * (float)pow(mid[i] > 0 ? A2 * mid[i] : 0.0f, HAL_P);
             float g3 = (g_halo_round ? w[i] : HAL_C3 * (float)pow(w[i] > 0 ? A3 * w[i] : 0.0f, HAL_P)) * (day + (1.0f - day) * DAY_WIDE);
-            float G = (g1 + g2 + g3) * (day + (1.0f - day) * HAL_DAY * dmild), g = 1.0f - (float)exp(-G);
+            float G = (g1 + g2 + g3) * (day + (1.0f - day) * HAL_DAY * dmild), g;
+            if (G == 0 && !sbm) { t[i] = 0; w[i] = 0; continue; }       /* 1.08: what the lines below give */
+            g = 1.0f - (float)exp(-G);
             if (g > g_knee) g = g_knee + (g_kmax - g_knee) * (1.0f - (float)exp(-(g - g_knee) / (g_kmax - g_knee)));
             t[i] = G > 0 ? (g1 + 0.5f * g2) / G : 0;     /* colour: amber where the tight light dominates */
             if (sbm) {
@@ -1976,6 +1998,17 @@ static float smooth01(float lo, float hi, float v)
  * between 165 and 200 at strength 50 (and folded back at 100), and bright foliage banded into contour lines (outside
  * review). Faded per area, every pixel gets a plain screen blend, whose slope is the same at every brightness.
  * wgt (or NULL): how much each cell may glow (colour infrared: only foliage). Returns a malloc'd map, or NULL. */
+typedef struct { float *a; int w, h, r; } blur_job;
+static void *blur_thread(void *arg)
+{
+    blur_job *j = (blur_job *)arg;
+    float *tmp = (float *)malloc((size_t)(j->w > j->h ? j->w : j->h) * sizeof(float));
+    if (!tmp) return arg;                       /* not done: the caller does it */
+    box_blur(j->a, tmp, j->w, j->h, j->r);
+    free(tmp);
+    return NULL;
+}
+
 static float *bloom_map(float *v, const float *wgt, int w, int h)
 {
     size_t n = (size_t)w * h, i;
@@ -1987,9 +2020,19 @@ static float *bloom_map(float *v, const float *wgt, int w, int h)
     if (rw < 2) rw = 2;
     for (i = 0; i < n; i++) m[i] = smooth01(BLOOM_LO, BLOOM_HI, v[i]) * (wgt ? wgt[i] : 1.0f);
     memcpy(wide, m, n * sizeof(float));
-    box_blur(m, tmp, w, h, rt);
-    box_blur(wide, tmp, w, h, rw);
-    box_blur(v, tmp, w, h, rt);
+    {
+        /* 1.08: side by side (nothing else runs yet) */
+        blur_job j[2] = { { wide, w, h, rw }, { v, w, h, rt } };
+        pthread_t th[2];
+        int k, on[2];
+        for (k = 0; k < 2; k++) on[k] = pthread_create(&th[k], NULL, blur_thread, &j[k]) == 0;
+        box_blur(m, tmp, w, h, rt);
+        for (k = 0; k < 2; k++) {
+            void *left = &j[k];
+            if (on[k]) pthread_join(th[k], &left);
+            if (left) box_blur(j[k].a, tmp, w, h, j[k].r);
+        }
+    }
     for (i = 0; i < n; i++) {
         float g = 0.6f * m[i] + 0.9f * wide[i];
         m[i] = (g > 1 ? 1 : g) * (1.0f - BLOOM_FADE * smooth01(BLOOM_FADE_LO, BLOOM_FADE_HI, v[i]));
@@ -2033,17 +2076,20 @@ static void bloom_px(unsigned char *px, float a, int irc)
  * foliage glows although it is mid-green in the camera's JPEG. Average-pooled (a glow is about areas, not small
  * lamps), two blur radii, the glow spreads over the bright areas and around them; halo_row fades it on pixels that are
  * already bright, so the foliage keeps its texture. White (neutral), so the picture stays black and white. */
-static int bloom_build(const char *path, halo_t *H, int strength, int use_preview, const lut3d *lut)
+/* 1.08: in two halves: the photo's 1/8-scale map (bloom_src; it does not depend on the look, so it can be made before the
+ * look is ready: glow_pre_thread) and what the look makes of it. */
+typedef struct { unsigned short *acc; int ow, oh, w, h; } bloom_src_t;    /* acc: 2x2 sums of R, G, B (up to 1020) */
+
+static int bloom_src(const char *path, bloom_src_t *B, int use_preview)
 {
     struct jpeg_decompress_struct d;
     halo_err e;
     FILE *f;
     JSAMPARRAY row;
-    float *volatile acc = NULL;
-    int x, y, ow, oh;
-    size_t n;
-    memset(H, 0, sizeof *H);
-    if (!strength || !lut || !(f = fopen(path, "rb"))) return 0;
+    unsigned short *volatile acc = NULL;
+    int x, y;
+    memset(B, 0, sizeof *B);
+    if (!(f = fopen(path, "rb"))) return 0;
     jpeg_std_error(&e.pub);
     e.pub.error_exit = on_error_halo;
     e.pub.output_message = on_message_halo;
@@ -2064,48 +2110,61 @@ static int bloom_build(const char *path, halo_t *H, int strength, int use_previe
     d.scale_num = 1;
     d.scale_denom = use_preview ? 2 : 4;
     jpeg_start_decompress(&d);
-    H->w = (int)(d.output_width + 1) / 2;
-    H->h = (int)(d.output_height + 1) / 2;
-    n = (size_t)H->w * H->h;
-    acc = (float *)calloc(n * 3, sizeof(float));                   /* 2x2 sums of R, G, B */
+    B->ow = (int)d.output_width; B->oh = (int)d.output_height;
+    B->w = (B->ow + 1) / 2; B->h = (B->oh + 1) / 2;
+    acc = (unsigned short *)calloc((size_t)B->w * B->h * 3, sizeof(unsigned short));
     if (!acc) longjmp(e.jump, 1);
     row = (*d.mem->alloc_sarray)((j_common_ptr)&d, JPOOL_IMAGE, d.output_width * 3, 1);
     for (y = 0; d.output_scanline < d.output_height; y++) {
         const JSAMPLE *p;
-        float *cell = acc + (size_t)(y / 2) * H->w * 3;
+        unsigned short *c = acc + (size_t)(y / 2) * B->w * 3;
         jpeg_read_scanlines(&d, row, 1);
         p = row[0];
-        for (x = 0; x < (int)d.output_width; x++, p += 3) {
-            float *c = cell + (x / 2) * 3;
-            c[0] += p[0]; c[1] += p[1]; c[2] += p[2];
-        }
+        for (x = 0; x + 1 < B->ow; x += 2, p += 6, c += 3) { c[0] += p[0] + p[3]; c[1] += p[1] + p[4]; c[2] += p[2] + p[5]; }
+        if (x < B->ow) { c[0] += p[0]; c[1] += p[1]; c[2] += p[2]; }
     }
-    ow = (int)d.output_width; oh = (int)d.output_height;
     jpeg_finish_decompress(&d);
     jpeg_destroy_decompress(&d);
     fclose(f);
-    {
-        float *v = (float *)malloc(n * sizeof(float)), *wgt = lut->irc ? (float *)malloc(n * sizeof(float)) : NULL;
-        if (!v || (lut->irc && !wgt)) { free(v); free(wgt); free(acc); return 0; }
-        for (y = 0; y < H->h; y++)
-            for (x = 0; x < H->w; x++) {
-                /* cells on the right / bottom edge may hold fewer than 4 pixels: count them */
-                int cnt = ((2 * x + 1 < ow) ? 2 : 1) * ((2 * y + 1 < oh) ? 2 : 1);
-                float *c = acc + ((size_t)y * H->w + x) * 3, wt;
-                size_t i = (size_t)y * H->w + x;
-                unsigned char o[3];
-                lut_px(lut, (int)(c[0] / cnt + 0.5f), (int)(c[1] / cnt + 0.5f), (int)(c[2] / cnt + 0.5f), o);
-                bloom_cell(o, lut->irc, &v[i], &wt);              /* black and white: R = G = B */
-                if (wgt) wgt[i] = wt;
-            }
-        free(acc); acc = NULL;
-        H->g = bloom_map(v, wgt, H->w, H->h);
-        free(v); free(wgt);
-        if (!H->g) return 0;
-    }
+    B->acc = acc;
+    return 1;
+}
+
+/* Frees B's map. */
+static int bloom_finish(bloom_src_t *B, halo_t *H, int strength, const lut3d *lut)
+{
+    const size_t n = (size_t)B->w * B->h;
+    float *v = (float *)malloc(n * sizeof(float)), *wgt = lut->irc ? (float *)malloc(n * sizeof(float)) : NULL;
+    int x, y;
+    memset(H, 0, sizeof *H);
+    if (!v || (lut->irc && !wgt)) { free(v); free(wgt); free(B->acc); B->acc = NULL; return 0; }
+    H->w = B->w; H->h = B->h;
+    for (y = 0; y < H->h; y++)
+        for (x = 0; x < H->w; x++) {
+            /* cells on the right / bottom edge may hold fewer than 4 pixels: count them; the average rounded half up */
+            const int sh = (2 * x + 1 < B->ow) + (2 * y + 1 < B->oh), hf = (1 << sh) >> 1;
+            const size_t i = (size_t)y * H->w + x;
+            const unsigned short *c = B->acc + i * 3;
+            unsigned char o[3];
+            float wt;
+            lut_px(lut, (c[0] + hf) >> sh, (c[1] + hf) >> sh, (c[2] + hf) >> sh, o);
+            bloom_cell(o, lut->irc, &v[i], &wt);              /* black and white: R = G = B */
+            if (wgt) wgt[i] = wt;
+        }
+    free(B->acc); B->acc = NULL;
+    H->g = bloom_map(v, wgt, H->w, H->h);
+    free(v); free(wgt);
+    if (!H->g) return 0;
     H->s = strength / 100.0f;
     H->bloom = lut->irc ? 2 : 1;
     return 1;
+}
+
+static int bloom_build(const char *path, halo_t *H, int strength, int use_preview, const lut3d *lut)
+{
+    bloom_src_t B;
+    memset(H, 0, sizeof *H);
+    return strength && lut && bloom_src(path, &B, use_preview) && bloom_finish(&B, H, strength, lut);
 }
 
 /* The glow for this look: black and white looks bloom white from what the look makes bright, colour infrared
@@ -2125,15 +2184,18 @@ static int glow_build(const char *path, halo_t *H, int strength, int use_preview
 static struct {
     pthread_t th;
     int started, ok, strength, format;
+    int bloom;                               /* 1.08: a bloom look: B, else H */
     char path[512];
     halo_t H;
+    bloom_src_t B;
 } g_pre;
 static int g_pre_used;                       /* LOG.TXT: this conversion's map came from the early start */
 
 static void *glow_pre_thread(void *arg)
 {
     (void)arg;
-    g_pre.ok = halo_build(g_pre.path, &g_pre.H, g_pre.strength, 0);
+    if (g_pre.bloom) g_pre.ok = bloom_src(g_pre.path, &g_pre.B, 0);
+    else g_pre.ok = halo_build(g_pre.path, &g_pre.H, g_pre.strength, 0);
     return NULL;
 }
 
@@ -2142,35 +2204,185 @@ void filmlut_glow_cancel(void)
     if (!g_pre.started) return;
     pthread_join(g_pre.th, NULL);
     halo_free(&g_pre.H);
+    free(g_pre.B.acc); g_pre.B.acc = NULL;
     g_pre.started = 0; g_pre.ok = 0;
 }
 
-void filmlut_glow_start(const char *path)
+void filmlut_glow_start_for(const char *path, int bloom)
 {
     filmlut_glow_cancel();
     if (!g_halation || !path || strlen(path) >= sizeof g_pre.path) return;
     strcpy(g_pre.path, path);
-    g_pre.strength = g_halation; g_pre.format = g_format; g_pre.ok = 0;
+    g_pre.strength = g_halation; g_pre.format = g_format; g_pre.ok = 0; g_pre.bloom = bloom;
     memset(&g_pre.H, 0, sizeof g_pre.H);
     g_pre.started = pthread_create(&g_pre.th, NULL, glow_pre_thread, NULL) == 0;
 }
+
+void filmlut_glow_start(const char *path) { filmlut_glow_start_for(path, 0); }
 
 /* The conversion's glow map: the one started early if it is this photo's, else built now. */
 static int glow_take(const char *path, halo_t *H, int strength, const lut3d *lut)
 {
     g_pre_used = 0;
     if (g_pre.started) {
-        int mine;
+        int mine, blm = lut && (lut->mono || lut->irc);
         pthread_join(g_pre.th, NULL);
         g_pre.started = 0;
         mine = g_pre.ok && strength == g_pre.strength && g_format == g_pre.format && !strcmp(path, g_pre.path)
-               && !(lut && (lut->mono || lut->irc));
+               && blm == g_pre.bloom;
+        if (mine && blm) { g_pre.ok = 0; g_pre_used = 1; return strength && bloom_finish(&g_pre.B, H, strength, lut); }
         if (mine) { *H = g_pre.H; memset(&g_pre.H, 0, sizeof g_pre.H); g_pre.ok = 0; g_pre_used = 1; return 1; }
         halo_free(&g_pre.H);
+        free(g_pre.B.acc); g_pre.B.acc = NULL;
         g_pre.ok = 0;
     }
     return glow_build(path, H, strength, 0, lut);
 }
+
+/* 1.08: halo_row's loop for the usual settings, map cell by map cell instead of pixel by pixel (a cell is ~8 pixels wide).
+ * The same float operations in the same order for every value that is used, so byte-identical; what it saves:
+ * - the four corners of each map are read and tested once per cell, and a cell without glow or core is skipped whole;
+ * - terms that depend on one 8-bit value come from tables made with the same expressions (glow_tables);
+ * - a division whose result is clamped to 0 is not made, and a glow faded out completely (a = 0) changes nothing. */
+static struct { float l0[256], l1[256], l2[256], any[256], hot[256], ir[256]; } g_gt;
+static float smooth01(float lo, float hi, float v);
+
+static void glow_tables(void)
+{
+    int i;
+    for (i = 0; i < 256; i++) {
+        float v = (i - g_core_any_lo) / (g_core_any_hi - g_core_any_lo);
+        g_gt.l0[i] = 0.2126f * i; g_gt.l1[i] = 0.7152f * i; g_gt.l2[i] = 0.0722f * i;
+        g_gt.any[i] = v < 0 ? 0 : v > 1 ? 1 : v;
+        g_gt.hot[i] = smooth01(STRIP_WH_LO, STRIP_WH_HI, i / 255.0f);
+        g_gt.ir[i] = smooth01(0.0f, 80.0f, (float)i);
+    }
+}
+
+#define LERP4(q) ((q##00 * vx + q##01 * wx) * vy + (q##10 * vx + q##11 * wx) * wy)
+#define CORNERS(q, m) const float q##00 = (m)[i0], q##01 = (m)[i0 + dx], q##10 = (m)[i1], q##11 = (m)[i1 + dx]
+#define MAX4(q) max4(q##00, q##01, q##10, q##11)
+static inline float max4(float a, float b, float c, float d) { a = a > b ? a : b; c = c > d ? c : d; return a > c ? a : c; }
+static inline unsigned char to8(float v) { return (unsigned char)(v > 255.0f ? 255 : (int)(v + 0.5f)); }
+
+static NOINLINE void bloom_cells(const halo_t *H, unsigned char *row, int j0, int j1, size_t r0, size_t r1, float wy)
+{
+    const float s9 = H->s * 0.9f, vy = 1 - wy;
+    const int irc = H->bloom == 2;
+    int j;
+    for (j = j0; j <= j1; j++) {
+        const size_t i0 = r0 + j, i1 = r1 + j;
+        const int dx = j + 1 < H->w ? 1 : 0;
+        const float *cw = H->cwx + H->cs[j], *ce = H->cwx + H->cs[j + 1];
+        unsigned char *px = row + (size_t)H->cs[j] * 3;
+        CORNERS(g, H->g);
+        if (s9 * MAX4(g) * 1.001f < 0.002f) continue;
+        for (; cw < ce; cw++, px += 3) {
+            const float wx = *cw, vx = 1 - wx;
+            float a = s9 * LERP4(g);
+            const int p0 = px[0], p1 = px[1], p2 = px[2];
+            if (a < 0.002f) continue;
+            if (irc) {
+                int mx = p0 > p1 ? p0 : p1;
+                a *= g_gt.ir[mx > p2 ? mx : p2];
+                px[0] = to8(255.0f - (255 - p0) * (1.0f - a));
+                px[1] = to8(255.0f - (255 - p1) * (1.0f - a * 0.45f));
+                px[2] = to8(255.0f - (255 - p2) * (1.0f - a * 0.55f));
+            } else {
+                const float va = 1.0f - a;
+                px[0] = to8(255.0f - (255 - p0) * va);
+                px[1] = p1 == p0 ? px[0] : to8(255.0f - (255 - p1) * va);
+                px[2] = p2 == p0 ? px[0] : to8(255.0f - (255 - p2) * va);
+            }
+        }
+    }
+}
+
+static NOINLINE void halo_cells(const halo_t *H, unsigned char *row, int j0, int j1, size_t r0, size_t r1, float wy, float ks)
+{
+    const float s9 = H->s * 0.9f, vy = 1 - wy;
+    int j, k;
+    for (j = j0; j <= j1; j++) {
+        const size_t i0 = r0 + j, i1 = r1 + j;
+        const int dx = j + 1 < H->w ? 1 : 0;
+        const float *cw = H->cwx + H->cs[j], *ce = H->cwx + H->cs[j + 1];
+        unsigned char *px = row + (size_t)H->cs[j] * 3;
+        CORNERS(g, H->g); CORNERS(k, H->k); CORNERS(n, H->kn); CORNERS(c, H->c);
+        const float km = MAX4(k);
+        const int core = km * ks * 1.001f > 0.002f, glow = !(s9 * MAX4(g) * 1.001f < 0.002f), near = MAX4(n) > 0;
+        float s00 = 0, s01 = 0, s10 = 0, s11 = 0;
+        int strip = 0;
+        if (!core && !glow) continue;
+        if (H->sf) { s00 = H->sf[i0]; s01 = H->sf[i0 + dx]; s10 = H->sf[i1]; s11 = H->sf[i1 + dx]; strip = MAX4(s) > 0; }
+        for (; cw < ce; cw++, px += 3) {
+            const float wx = *cw, vx = 1 - wx;
+            float a, tg, tb, sfv = 0.0f, L, u, kc = 0.0f, va;
+            int p0, p1, p2, mx, mn, lampk = 0;
+            if (km > 0) kc = LERP4(k);
+            if (core) {
+                const float lift = kc * ks;
+                if (lift > 0.002f) for (k = 0; k < 3; k++) px[k] = to8(255.0f - (255.0f - px[k]) * (1.0f - lift));
+            }
+            if (!glow) continue;
+            a = s9 * LERP4(g);
+            if (a < 0.002f) continue;
+            p0 = px[0]; p1 = px[1]; p2 = px[2];
+            mx = p0 > p1 ? p0 : p1; mx = mx > p2 ? mx : p2;
+            if (strip) sfv = LERP4(s);
+            if (near) {
+                float lr = g_lamp_rim, cc = LERP4(n);
+                cc = cc < 0 ? 0 : cc > 1 ? 1 : cc;
+                lr *= cc;
+                if (g_lamp_shi > 0 && lr > 0) {
+                    mn = p0 < p1 ? p0 : p1; mn = mn < p2 ? mn : p2;
+                    lr *= 1.0f - smooth01(g_lamp_slo, g_lamp_shi, mx > 0 ? (float)(mx - mn) / mx : 0.0f);
+                }
+                if (lr > sfv) { sfv = lr; lampk = g_lamp_konly; }
+            }
+            L = g_gt.l0[p0] + g_gt.l1[p1] + g_gt.l2[p2];
+            u = 0;
+            if (L > HAL_CORE_LO) { u = (L - HAL_CORE_LO) / (HAL_CORE_HI - HAL_CORE_LO); u = u > 1 ? 1 : u; }
+            if (g_gt.any[mx] > u) u = g_gt.any[mx];
+            if (sfv > 0) {
+                float ur = 0, v = g_gt.any[mx], sb = sfv * STRIP_FADE > 1 ? 1 : sfv * STRIP_FADE;
+                mn = p0 < p1 ? p0 : p1; mn = mn < p2 ? mn : p2;
+                if (!lampk && L > STRIP_CORE_LO) { ur = (L - STRIP_CORE_LO) / (STRIP_CORE_HI - STRIP_CORE_LO); ur = ur > 1 ? 1 : ur; }
+                kc = kc > 1 ? 1 : kc;
+                if (kc > ur) ur = kc;
+                if (!lampk && g_gt.hot[mn] > ur) ur = g_gt.hot[mn];
+                if (v > ur) {
+                    v *= smooth01(STRIP_SAT_LO, STRIP_SAT_HI, mx > 0 ? (float)(mx - mn) / mx : 0.0f);
+                    if (v > ur) ur = v;
+                }
+                u = u + (ur - u) * sb;
+            }
+            if (u != 0) a *= 1.0f - u * u * (3 - 2 * u);
+            if (a == 0) continue;
+            {
+                const float c = LERP4(c);
+                tg = g_tint[0] + g_tint[1] * c;
+                tb = g_tint[2] + g_tint[3] * c;
+                if (tg < 0) tg = 0;
+                if (tb < 0) tb = 0;
+            }
+            va = 1.0f - a;
+            p0 = to8(255.0f - (255 - p0) * va);
+            p1 = to8(255.0f - (255 - p1) * (1.0f - a * tg));
+            p2 = to8(255.0f - (255 - p2) * (1.0f - a * tb));
+            {
+                const float L2 = g_gt.l0[p0] + g_gt.l1[p1] + g_gt.l2[p2], tl = 0.2126f + 0.7152f * tg + 0.0722f * tb;
+                float f = a * HAL_COL * (1.0f - HAL_COLB * L2 / 255.0f), c;
+                if (sfv > 0) { f += a * STRIP_PULL * sfv; if (f > 1) f = 1; }
+                c = p0 + f * (L2 / tl - p0);           px[0] = c < 0 ? 0 : to8(c);
+                c = p1 + f * (L2 * tg / tl - p1);      px[1] = c < 0 ? 0 : to8(c);
+                c = p2 + f * (L2 * tb / tl - p2);      px[2] = c < 0 ? 0 : to8(c);
+            }
+        }
+    }
+}
+
+static int g_halo_ref = 0;           /* test harness: 1 = halo_row's own loop */
+void filmlut_set_halo_ref(int on) { g_halo_ref = on; }
 
 /* Adds the glow to one output row y (of out_h rows): screen blend of a red-orange tint.
  * 0.56: the same arithmetic in the same order (byte-identical), less of it: column positions from halo_prepare(), rows
@@ -2200,6 +2412,12 @@ static void halo_row(const halo_t *H, unsigned char *px, unsigned int width, uns
     c0 = H->c ? H->c + (size_t)y0 * H->w : NULL;
     c1 = H->c ? H->c + (size_t)y1 * H->w : NULL;
     if (H->k) { k0 = H->k + (size_t)y0 * H->w; k1 = H->k + (size_t)y1 * H->w; }
+    if (tables && H->cs && width && !g_halo_ref) {
+        const size_t i0 = (size_t)y0 * H->w, i1 = (size_t)y1 * H->w;
+        const int j0 = H->cx[0], j1 = H->cx[width - 1];
+        if (H->bloom) { bloom_cells(H, px, j0, j1, i0, i1, wy); return; }
+        if (H->k && H->c && H->kn && g_core_any && g_lamp_rim > 0 && g_lamp_near == 1.0f) { halo_cells(H, px, j0, j1, i0, i1, wy, ks); return; }
+    }
     sx = (float)H->w / width;
     for (x = 0; x < width; x++, px += 3) {
         float wx, g, a, tg = tint[1], tb = tint[2], sfv;
