@@ -19,14 +19,14 @@ By Almost Dark Studio: https://almostdarkstudio.com
 
 **Read about it:** [The Phoblographer tried Film Drawer on an original a7](https://www.thephoblographer.com/2026/11/25/sony-a7-cinestill-800t-hack-film-drawer/)
 (25 November 2026, versions up to 0.52), and [the story behind it](https://almostdarkstudio.com/film-drawer-film-looks-on-an-old-sony/)
-on Almost Dark Studio. Since then the grain has been rebuilt (0.55, 0.59 and 0.70-0.72), the halation too (0.60), and
+on Almost Dark Studio. Since then the grain has been rebuilt (0.55, 0.59 and 0.70-0.72), the halation too (0.60 and 1.09), and
 several looks have changed: see the [releases](../../releases).
 
 ## What it does
 - 44 looks in 8 groups: Kodak negative, Cinema, Fuji & Agfa negative, Fuji simulations, Slide,
   Instant, Specialty (Metropolis, Aerochrome-style infrared), Black & white. Film grain per look,
   sized to the photo and with its own grain in each colour layer;
-  CineStill 800T is tuned against real scans, with the red-orange halation around lights; 50D has a gentler one.
+  CineStill 800T is tuned against real scans, with a tight red-orange halation around lights; 50D has a gentler one.
   **Almost Dark**, in Cinema, is the studio's own low-light look, Vision3 500T as it looks once graded for a film:
   shadows that fall away into black while the subject keeps its light, golden lamplight, soft highlights and a faint warm glow round bright lamps at night. By day it is balanced as if through an 85 filter, as tungsten film is on a film set, so skin stays warm.
   **Colour Ortho**, also in Cinema, keeps Rollei Ortho 25's tones and a little of the photo's own colour: reds and
@@ -76,7 +76,7 @@ several looks have changed: see the [releases](../../releases).
 | ![Field by the sea with a tractor, camera JPEG](docs/examples/field-camera.jpg) | ![The same photo in Fuji 400H](docs/examples/field-fuji-400h.jpg) |
 
 *Sony a7R II, with the app's own engine and default settings for each look: colour or black and white tones, grain,
-and for CineStill the halation around the lights and the film's white balance. All made with 0.88; resized for this
+and for CineStill the halation around the lights and the film's white balance. The CineStill one is made with 1.09, the others with 0.88; resized for this
 page, no other editing. Photos: Almost Dark Studio. The straight-from-camera originals are on the
 [examples-originals](https://github.com/almostdarkstudio/film-drawer/releases/tag/examples-originals) release, to
 reproduce these yourself.*

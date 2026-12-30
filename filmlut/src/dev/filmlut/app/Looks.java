@@ -47,6 +47,14 @@ public final class Looks {
             return (int) Math.round(wb + (wbDay - wb) * t);
         }
 
+        /** The glow as the native code takes it: the strength, with the two CineStill films' tight red-orange ring marked (1.09:
+         *  both are sold without the layer that stops light bouncing off the film's back), and 800T's redder rim round tubes. */
+        public int glow() {
+            if (halation <= 0) return halation;
+            if ("cs800t".equals(id)) return halation + Native.GLOW_RING + Native.GLOW_RIM;
+            return "cs50d".equals(id) ? halation + Native.GLOW_RING : halation;
+        }
+
         /** The same look, as a member of Favourites. */
         private Look asFavourite() {
             Look f = new Look(id, tag, name, grain, halation, FAVOURITES, "Fav");

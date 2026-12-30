@@ -2275,7 +2275,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
             lut = lutFor(photo, lk);
             if (!Native.lutArgb(src, px, 2, w * h, lut)) { postFlash("LUT failed"); return null; }
         } catch (Exception e) { postFlash("LUT: " + e); return null; }
-        if (lk.halation > 0) Native.previewHalation(photo.getAbsolutePath(), px, 2, w, h, lk.halation, lut);
+        if (lk.halation > 0) Native.previewHalation(photo.getAbsolutePath(), px, 2, w, h, lk.glow(), lut);
         return px;
     }
 
@@ -2370,7 +2370,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Jo
             if (look) {
                 try { lut = lutFor(photo, lk); } catch (Exception e) { postFlash("LUT: " + e); return; }
             }
-            size = Native.zoomLoad(shown.getAbsolutePath(), ZOOM_W, ZOOM_H, lut, photo.getAbsolutePath(), look ? lk.halation : 0);
+            size = Native.zoomLoad(shown.getAbsolutePath(), ZOOM_W, ZOOM_H, lut, photo.getAbsolutePath(), look ? lk.glow() : 0);
             if (size == null) { if (!stale(gen)) postFlash("Cannot read " + shown.getName()); return; }
             if (!zoomed) { Native.zoomFree(); return; }   // zoomed out while it was decoding: do not keep it
             synchronized (previewLock) { zoomSize = size; zoomKey = key; }

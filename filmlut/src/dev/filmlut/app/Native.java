@@ -47,6 +47,11 @@ public final class Native {
     /** Halation (CineStill glow around light sources) for the next conversion, 0 (off) .. 100. */
     public static native void setHalation(int strength);
 
+    /** 1.09: added to a glow strength (setHalation, previewHalation, zoomLoad): CineStill 800T's and 50D's ring (FILMLUT_GLOW_RING). */
+    public static final int GLOW_RING = 256;
+    /** 1.09: added with the ring: 800T's redder rim round tubes (FILMLUT_GLOW_RIM). */
+    public static final int GLOW_RIM = 512;
+
     /** Stage timings of the last conversion (for LOG.TXT). */
     public static native String stats();
 

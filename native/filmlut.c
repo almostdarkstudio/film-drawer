@@ -1224,7 +1224,15 @@ static long mpf_preview_offset(FILE *f)
 /* ---- halation -------------------------------------------------------- */
 
 static int g_halation = 0;
-void filmlut_set_halation(int strength) { g_halation = strength < 0 ? 0 : strength > 100 ? 100 : strength; }
+/* a strength as the callers give it (0..100, + FILMLUT_GLOW_RING, + _RIM): clean; the flags stay only on a glow, the
+ * tubes' redder rim only with the ring */
+static int glow_arg(int s)
+{
+    int ring = s > 0 && (s & FILMLUT_GLOW_RING) ? s & FILMLUT_GLOW_FLAGS : 0, v = s < 0 ? 0 : s & ~FILMLUT_GLOW_FLAGS;
+    v = v > 100 ? 100 : v;
+    return v ? v | ring : v;
+}
+void filmlut_set_halation(int strength) { g_halation = glow_arg(strength); }
 
 typedef struct {
     int w, h;          /* map size (about 1/8 of the image) */
@@ -1232,6 +1240,7 @@ typedef struct {
     float *c;          /* light-source cores (widely softened), 0..1: glow colour amber near lights */
     float *k;          /* light-source cores (tightly softened), 0..1: lifted to neutral white */
     float s;           /* strength 0..1 */
+    float tint[4];     /* 1.09: the glow's colour for this map (g_tint, or RING_TINT) */
     int bloom;         /* 0.59: 0 the red-orange halo; bloom_build: 1 a white glow (black and white looks), 2 a pink
                         * one that keeps blacks (colour infrared) */
     /* 0.56, from halo_prepare() for one output width: where each column falls on the map (the same on every row),
@@ -1472,6 +1481,16 @@ static float g_ref_w = 646.0f;
 #define STRIP_SAT_LO 0.15f
 #define STRIP_SAT_HI 0.35f
 static const float STRIP_E[3] = {0.4f, 0.0f, 0.05f};
+/* 1.09: CineStill 800T's ring (FILMLUT_GLOW_RING). Radial profiles outward from isolated lamps, 64 real scans (26 photos
+ * with such lamps, both halves agree) against ours: real glow is tight (14% of it left at 10-20 px of 1024, ours 30%) and
+ * turns red outward (G/R 0.54 at 5-10 px, ours 0.74); only its edge is near neutral, which is what 0.83 measured. With
+ * these 20% and 0.55. Per map, not global: a preview and a conversion of different looks run at the same time. */
+static const float RING_TINT[4] = { 0.05f, 0.33f, 0.0f, 0.08f }, RING_KSCALE[3] = { 1.1f, 0.35f, 0.05f };
+/* 1.09: 800T's tubes, redder (FILMLUT_GLOW_RIM): STRIP_C and STRIP_GRAD with it. Added green/red at 4, 6, 8 px of 1024 on
+ * a tube's dark side: 4 tubes in real scans 0.27 0.21 0.18, before 0.36 0.33 0.32, now 0.25 0.21 0.21; same width. More
+ * strength made the rim wide and hard-edged, more STRIP_PULL coral. Not 50D: its one scan with tubes is more orange. */
+#define RIM_C (-1.0f)
+#define RIM_GRAD 0.3f
 static int g_strips = 1;                     /* 0 = 0.87's halation (test harness) */
 void filmlut_set_strips(int on) { g_strips = on; }
 /* 0.94: lamp edges. A lamp with a wide lens bloom (a kitchen downlight shining into the lens) stayed cyan-white while the
@@ -1540,6 +1559,37 @@ static float g_rmid = 0.6f;                  /* mid blur radius scale (0.86: 1) 
 void filmlut_set_rmid(float r) { g_rmid = r > 0 ? r : 1.0f; }
 static float g_kscale[3] = {1.0f, 1.6f, 0.9f};   /* tight / mid / wide glow scale (0.86: 1, 1, 1) */
 void filmlut_set_kscale(float a, float b, float c) { g_kscale[0] = a > 0 ? a : 1; g_kscale[1] = b > 0 ? b : 1; g_kscale[2] = c > 0 ? c : 1; }
+/* 1.09: what counts as a light.
+ * - Specks: glow grows as light^HAL_P, which holds large sources back but also LIFTS sources of less than one cell's
+ *   light: a glint that barely counted (boot eyelets, a scaffolding joint, car paint) glowed half as much as a lamp.
+ *   Below SMALL_Q cells of gathered light the glow falls in proportion to the light instead (^(HAL_P + SMALL_E)).
+ *   Not for mild glows (Almost Dark, 25): its specks barely glowed anyway, and its lamps lost a fifth.
+ * - Sky behind branches: 0.81's area rule took the plain share of near-white cells, which branches cut below its limit,
+ *   and a whole tree went orange. The share is now taken with gaps up to SKY_GAP of the map width closed, and in a
+ *   large COOL near-white area (sky, not a lamplit wall) blown patches do not count as lamps either. */
+#define SMALL_Q 5.0f
+#define SMALL_E 0.6f
+#define SMALL_S0 25.0f      /* glow strength up to which the speck rule is off, */
+#define SMALL_S1 40.0f      /* ... and from which it is full */
+#define SKY_GAP 0.012f
+#define SKY_FULL 0.3f       /* source value from which a cell is part of an area */
+#define SKY_LO 0.30f        /* share of the neighbourhood where the area rule starts, */
+#define SKY_HI 0.60f        /* ... and is full */
+#define SKY_COOL 14.0f      /* blue minus red (of 255) that counts as fully cool */
+/* 1.09: red lights (tail lamps, red neon, red signs): pure red never reaches HAL_LO in luminance, so they gave no halation,
+ * though red light is what halates most. A clipped, clearly red cell counts if its surroundings are dark in red
+ * (red-lit cloth and skin sit in their own light); its glow is one tight, plain blur (no lift for specks), red. */
+#define RED_DOM_LO 0.35f    /* red above the next channel where a light starts to count as red, */
+#define RED_DOM_HI 0.55f    /* ... and counts fully */
+#define RED_BG_LO 0.45f     /* mean red of the neighbourhood from which it fades out, */
+#define RED_BG_HI 0.65f     /* ... and is gone */
+#define RED_LIT_LO 0.07f    /* share of the photo that is red-lit (a stage, a red room) from which the rule fades out, */
+#define RED_LIT_HI 0.14f    /* ... and is off: there the clipped red is cloth and skin */
+#define RED_C (-1.1f)       /* colour (see g_tint): red, hardly any green */
+static float g_red_gain = 5.0f;              /* glow per share of red light nearby; 0 = off */
+void filmlut_set_red_light(float g) { g_red_gain = g; }
+static int g_target = 1;                     /* 0 = 1.08's glow (test harness) */
+void filmlut_set_target(int on) { g_target = on; }
 static int g_res_norm = 1;
 void filmlut_set_res_norm(int on) { g_res_norm = on; }
 void filmlut_set_ref_w(float w) { if (w > 0) g_ref_w = w; }
@@ -1567,7 +1617,8 @@ void filmlut_set_halo_area(float lo, float hi) { g_area_lo = lo; g_area_hi = hi;
 typedef struct {
     int k, w, h, r;                     /* stage 0..2, map size, first blur's radius */
     size_t n;
-    float A, C, rs;
+    float A, C, rs, ks;                 /* ks: this stage's scale (g_kscale or RING_KSCALE) */
+    float se;                           /* 1.09: the speck rule's exponent (0 = off) */
     const float *src, *blob, *strip, *prox;
     const int *lab;
     int band;                       /* 1.08: a strip band to work out */
@@ -1597,6 +1648,7 @@ static void *halo_stage(void *arg)
         if (!(src[i] > 0)) { a[i] = 0.0f; continue; }
         q = S->A * a[i] * rs;
         qq = q > 0.05f ? q : 0.05f; wo = (float)pow(qq, HAL_P - 1.0f);
+        if (qq < SMALL_Q && S->se > 0) wo *= (float)pow(qq / SMALL_Q, S->se);        /* 1.09: specks */
         if (lab) {
             /* 0.84: how many sources' worth of light is gathered here: all of it / this source's own (at most
              * its whole blob). One source, however large: 1, the weight as in 0.82. N similar sources: the
@@ -1628,10 +1680,10 @@ static void *halo_stage(void *arg)
         for (i = 0; i < n; i++) sbm[i] = prox ? a[i] * prox[i]
                                      : lab[i] >= 0 && blob[lab[i]] > g_big_ref ? a[i] * (strip ? strip[6 * lab[i]] : 1.0f) : 0.0f;
         box_blur(sbm, tmp, S->w, S->h, r2k);
-        for (i = 0; i < n; i++) sbm[i] = sbm[i] > 0 ? HAL_ROUND_K * S->C * g_kscale[0] * A2k * rs * sbm[i] : 0.0f;
+        for (i = 0; i < n; i++) sbm[i] = sbm[i] > 0 ? HAL_ROUND_K * S->C * S->ks * A2k * rs * sbm[i] : 0.0f;
     }
     box_blur(a, tmp, S->w, S->h, r2k);
-    for (i = 0; i < n; i++) a[i] = a[i] > 0 ? HAL_ROUND_K * S->C * g_kscale[k] * A2k * rs * a[i] : 0.0f;
+    for (i = 0; i < n; i++) a[i] = a[i] > 0 ? HAL_ROUND_K * S->C * S->ks * A2k * rs * a[i] : 0.0f;
     return NULL;
 }
 
@@ -1644,17 +1696,24 @@ static int halo_build(const char *path, halo_t *H, int strength, int use_preview
     JSAMPARRAY row;
     float *volatile m = NULL;
     float *volatile km = NULL;
-    float *tmp, *t, *w, *mid, *sbm = NULL;
+    unsigned char *volatile cool = NULL;        /* 1.09: how cool a source cell is, x its source value */
+    unsigned char *volatile redl = NULL, *volatile redb = NULL;     /* red lights; mean red of each cell / 4 x 4 */
+    volatile int red_any = 0, red_lit = 0;
+    float *tmp, *t, *w, *mid, *sbm = NULL, *rg = NULL;
     volatile double t_dec = 0, t_jpg = 0;
     double tq[5];
     int x, y;
+    const int ring = strength & FILMLUT_GLOW_FLAGS;
+    const float rim_c = ring & FILMLUT_GLOW_RIM ? RIM_C : STRIP_C, rim_g = ring & FILMLUT_GLOW_RIM ? RIM_GRAD : STRIP_GRAD;
+    strength &= ~FILMLUT_GLOW_FLAGS;
     memset(H, 0, sizeof *H);
+    memcpy(H->tint, ring ? RING_TINT : g_tint, sizeof H->tint);
     if (!strength || !(f = fopen(path, "rb"))) return 0;
     jpeg_std_error(&e.pub);
     e.pub.error_exit = on_error_halo;
     e.pub.output_message = on_message_halo;
     d.err = &e.pub;
-    if (setjmp(e.jump)) { jpeg_destroy_decompress(&d); fclose(f); free(m); free(km); return 0; }
+    if (setjmp(e.jump)) { jpeg_destroy_decompress(&d); fclose(f); free(m); free(km); free(cool); free(redl); free(redb); return 0; }
     {
         long off = use_preview ? mpf_preview_offset(f) : 0;
         if (fseek(f, off, SEEK_SET)) off = -1;
@@ -1677,6 +1736,8 @@ static int halo_build(const char *path, halo_t *H, int strength, int use_preview
     H->h = (int)(d.output_height + 1) / 2;
     m = (float *)calloc((size_t)H->w * H->h, sizeof(float));
     km = (float *)calloc((size_t)H->w * H->h, sizeof(float));
+    if (g_target && g_halo_round) cool = (unsigned char *)calloc((size_t)H->w * H->h, 1);     /* without it: no cool rule */
+    if (g_red_gain > 0) { redl = (unsigned char *)calloc((size_t)H->w * H->h, 1); redb = (unsigned char *)calloc((size_t)H->w * H->h, 1); }
     if (!m || !km) longjmp(e.jump, 1);
     row = (*d.mem->alloc_sarray)((j_common_ptr)&d, JPOOL_IMAGE, d.output_width * 3, 1);
     for (y = 0; d.output_scanline < d.output_height; y++) {
@@ -1691,7 +1752,14 @@ static int halo_build(const char *path, halo_t *H, int strength, int use_preview
             mx = mx > p[2] ? mx : p[2];
             /* 0.90: luminance is at most the brightest channel: well below HAL_LO (191.25 of 255) neither value below
              * can be above 0, so the cell keeps what it has; most pixels, without any float maths */
+            if (redb) redb[(size_t)(y / 2) * H->w + x / 2] += p[0] >> 2;
+            if (redb && p[0] > 89 && p[0] - 64 > p[1] && p[0] - 64 > p[2]) red_lit++;
             if (mx < 190) continue;
+            if (redl && p[0] > 224 && p[0] - (p[1] > p[2] ? p[1] : p[2]) > (int)(RED_DOM_LO * 255)) {
+                float q = smooth01(0.88f, 0.98f, p[0] / 255.0f) * smooth01(RED_DOM_LO, RED_DOM_HI, (p[0] - (p[1] > p[2] ? p[1] : p[2])) / 255.0f);
+                unsigned char *rc = redl + (size_t)(y / 2) * H->w + x / 2, qb = (unsigned char)(255.0f * q);
+                if (qb > *rc) { *rc = qb; red_any = 1; }
+            }
             L = (0.2126f * p[0] + 0.7152f * p[1] + 0.0722f * p[2]) / 255.0f;
             v = smooth01(HAL_LO, HAL_HI, L);
             /* 0.82: halation is light that crossed every layer, bounced off the base and came back into the red-sensitive
@@ -1699,7 +1767,13 @@ static int halo_build(const char *path, halo_t *H, int strength, int use_preview
              * a white or orange lamp a lot. A source counts as far as it has red (white lamps unchanged). Before, green
              * neon glowed orange over itself and its surroundings: cream-yellow signs (outside review, web-004/006). */
             if (g_red_src) v *= smooth01(HAL_RED_LO, HAL_RED_HI, p[0] / 255.0f);
-            if (v > cell[x / 2]) cell[x / 2] = v;
+            if (v > cell[x / 2]) {
+                cell[x / 2] = v;
+                if (cool) {
+                    float cb = (p[2] - p[0]) / SKY_COOL;
+                    cool[(size_t)(y / 2) * H->w + x / 2] = cb > 0 ? (unsigned char)(255.0f * v * (cb > 1 ? 1 : cb)) : 0;
+                }
+            }
             /* white-hot: clipped in ALL channels, 0.94 -> 0.99 on the darkest one */
             v = (mn / 255.0f - 0.94f) / 0.05f;
             v = v < 0 ? 0 : v > 1 ? 1 : v;
@@ -1723,7 +1797,7 @@ static int halo_build(const char *path, halo_t *H, int strength, int use_preview
         w = (float *)malloc(n * sizeof(float));
         mid = (float *)malloc(n * sizeof(float));
         tmp = (float *)malloc((size_t)(H->w > H->h ? H->w : H->h) * sizeof(float));
-        if (!t || !w || !mid || !tmp) { free(t); free(w); free(mid); free(tmp); free(m); free(km); return 0; }
+        if (!t || !w || !mid || !tmp) { free(t); free(w); free(mid); free(tmp); free(m); free(km); free(cool); free(redl); free(redb); return 0; }
         /* 0.73: a mild glow (Almost Dark, 25) is a night effect: none of the daylight trace below HAL_MILD_LO, all of it
          * from HAL_MILD_HI (50D 50, 800T 80 unchanged). By day Almost Dark's 10% bled round white fur (review). */
         dmild = smooth01(HAL_MILD_LO, HAL_MILD_HI, (float)strength);
@@ -1759,18 +1833,41 @@ static int halo_build(const char *path, halo_t *H, int strength, int use_preview
             float *src = (float *)malloc(n * sizeof(float));
             float *acc[3]; int rk[3]; float Ak[3], Ck[3];
             int k;
-            if (!src) { free(t); free(w); free(mid); free(tmp); free(m); free(km); return 0; }
+            if (!src) { free(t); free(w); free(mid); free(tmp); free(m); free(km); free(cool); free(redl); free(redb); return 0; }
             memcpy(src, mid, n * sizeof(float));
             /* 0.81: a large bright AREA (a dusk or daylight sky, a lit wall) is not a lamp: where near-white cells cover
              * much of the wide neighbourhood, only white-hot cells (clipped in every channel) still count. Before, a
              * bright sky glowed as a whole, and as the glow is kept off source cells, all of it landed on the dark wires
              * and branches inside it: solid orange power lines (review). Lamps, signs and lit windows are clipped and
              * small next to the wide radius: unchanged. */
+            if (g_target) {
+                int rc = (int)(H->w * SKY_GAP + 0.5f);
+                if (rc < 1) rc = 1;
+                for (i = 0; i < n; i++) w[i] = m[i] > 0 ? smooth01(0.0f, SKY_FULL, m[i]) : 0.0f;
+                lamp_rank(w, tmp, H->w, H->h, rc, 1);
+                lamp_rank(w, tmp, H->w, H->h, rc, 0);
+                box_blur(w, tmp, H->w, H->h, r3);
+                if (cool) {                    /* t, mid: free until the stages below */
+                    for (i = 0; i < n; i++) t[i] = cool[i] / 255.0f;
+                    memcpy(mid, m, n * sizeof(float));
+                    box_blur(t, tmp, H->w, H->h, r3);
+                    box_blur(mid, tmp, H->w, H->h, r3);
+                }
+                for (i = 0; i < n; i++) {
+                    float area, cl;
+                    if (!(src[i] > 0)) continue;
+                    area = smooth01(SKY_LO, SKY_HI, w[i]);
+                    cl = cool && mid[i] > 1e-4f ? smooth01(0.4f, 0.8f, t[i] / mid[i]) : 0.0f;
+                    src[i] *= 1.0f - area * (1.0f - km[i] * (1.0f - cl));
+                }
+                free(cool); cool = NULL;
+            } else {
             memcpy(w, m, n * sizeof(float));
             box_blur(w, tmp, H->w, H->h, r3);
             for (i = 0; i < n; i++) {
                 float area = smooth01(g_area_lo, g_area_hi, w[i]);
                 src[i] *= 1.0f - area * (1.0f - km[i]);
+            }
             }
             /* 0.84: separate light sources. Each connected group of CORE cells (white-hot: clipped in every channel; a
              * lamp, a whole tube) is one source; blob[] = its total light. Cores, not every source cell: downlights in a
@@ -1868,7 +1965,8 @@ static int halo_build(const char *path, halo_t *H, int strength, int use_preview
                 tm[2] = (float *)malloc((size_t)(H->w > H->h ? H->w : H->h) * sizeof(float));
                 for (k = 0; k < 3; k++) {
                     st[k].k = k; st[k].w = H->w; st[k].h = H->h; st[k].r = rk[k]; st[k].n = n;
-                    st[k].A = Ak[k]; st[k].C = Ck[k]; st[k].rs = rs;
+                    st[k].A = Ak[k]; st[k].C = Ck[k]; st[k].rs = rs; st[k].ks = ring ? RING_KSCALE[k] : g_kscale[k];
+                    st[k].se = g_target ? SMALL_E * smooth01(SMALL_S0, SMALL_S1, (float)strength) : 0.0f;
                     st[k].src = src; st[k].blob = blob; st[k].strip = strip; st[k].prox = prox; st[k].lab = lab; st[k].band = big_any;
                     st[k].a = acc[k]; st[k].tmp = tm[k]; st[k].sbm = NULL;
                 }
@@ -1889,6 +1987,23 @@ static int halo_build(const char *path, halo_t *H, int strength, int use_preview
             box_blur(mid, tmp, H->w, H->h, r2);
             box_blur(w, tmp, H->w, H->h, r3);
         }
+        /* red lights: here, once the stages' maps are freed, so the peak memory stays what it was; one buffer, used twice */
+        if (red_any && redl && redb && (rg = (float *)malloc(n * sizeof(float))) != NULL) {
+            float lit = 1.0f - smooth01(RED_LIT_LO, RED_LIT_HI, red_lit / (4.0f * n));
+            int any = 0;
+            for (i = 0; i < n; i++) rg[i] = redb[i] / 252.0f;
+            box_blur(rg, tmp, H->w, H->h, r3);
+            for (i = 0; i < n; i++) if (redl[i]) {
+                redl[i] = (unsigned char)(lit * redl[i] * (1.0f - smooth01(RED_BG_LO, RED_BG_HI, rg[i])));
+                any |= redl[i];
+            }
+            if (any) {
+                for (i = 0; i < n; i++) rg[i] = redl[i] / 255.0f;
+                box_blur(rg, tmp, H->w, H->h, r2);
+                for (i = 0; i < n; i++) rg[i] = rg[i] > 1e-5f ? g_red_gain * rg[i] : 0.0f;
+            } else { free(rg); rg = NULL; }
+        }
+        free(redb); redb = NULL;
         if (sbm && (H->kd = (float *)malloc(n * sizeof(float))) != NULL) {
             /* 0.88: white-hot cores dilated by one cell: the core's own soft edge, where the band does not start */
             int xx, yy, dx, dy;
@@ -1910,22 +2025,31 @@ static int halo_build(const char *path, halo_t *H, int strength, int use_preview
             float g2 = g_halo_round ? mid[i] : HAL_C2 * (float)pow(mid[i] > 0 ? A2 * mid[i] : 0.0f, HAL_P);
             float g3 = (g_halo_round ? w[i] : HAL_C3 * (float)pow(w[i] > 0 ? A3 * w[i] : 0.0f, HAL_P)) * (day + (1.0f - day) * DAY_WIDE);
             float G = (g1 + g2 + g3) * (day + (1.0f - day) * HAL_DAY * dmild), g;
+            float Gr = rg ? rg[i] * (day + (1.0f - day) * HAL_DAY * dmild) : 0.0f, G0 = G;
+            G += Gr;
             if (G == 0 && !sbm) { t[i] = 0; w[i] = 0; continue; }       /* 1.08: what the lines below give */
             g = 1.0f - (float)exp(-G);
             if (g > g_knee) g = g_knee + (g_kmax - g_knee) * (1.0f - (float)exp(-(g - g_knee) / (g_kmax - g_knee)));
-            t[i] = G > 0 ? (g1 + 0.5f * g2) / G : 0;     /* colour: amber where the tight light dominates */
+            t[i] = G0 > 0 ? (g1 + 0.5f * g2) / G0 : 0;     /* colour: amber where the tight light dominates */
             if (sbm) {
                 /* 0.88: the strips' band share of the glow here; its colour red-orange (orange nearest the tube) */
-                float f = G > 0 ? STRIP_BAND * sbm[i] / G : 0.0f;
+                float f = G0 > 0 ? STRIP_BAND * sbm[i] / G0 : 0.0f;
                 f *= strength >= 45 ? 1.0f : (float)pow(strength / 45.0f, STRIP_SPOW);
                 f = f > 1 ? 1 : f;
                 if (H->kd) f *= 1.0f - H->kd[i];        /* the rim starts outside the core's own soft edge */
-                t[i] = t[i] * (1 - f) + (STRIP_C + STRIP_GRAD * t[i]) * f;
+                /* with the ring's tint: the c that gives a strip the same green */
+                t[i] = t[i] * (1 - f) + (ring ? (g_tint[0] + g_tint[1] * (rim_c + rim_g * t[i]) - RING_TINT[0]) / RING_TINT[1]
+                                              : STRIP_C + STRIP_GRAD * t[i]) * f;
                 sbm[i] = f;                             /* kept for halo_row */
             }
-            w[i] = g * (1.0f - m[i]);                   /* not on the source cells themselves */
+            if (Gr > 0) {
+                float q = Gr / G;
+                t[i] += q * ((ring ? (g_tint[0] + g_tint[1] * RED_C - RING_TINT[0]) / RING_TINT[1] : RED_C) - t[i]);
+                if (sbm) sbm[i] *= 1.0f - q;
+            }
+            w[i] = g * (1.0f - m[i]) * (rg ? 1.0f - redl[i] / 255.0f : 1.0f);                   /* not on the source cells themselves */
         }
-        free(mid);
+        free(mid); free(rg); free(redl); redl = NULL;
         tq[3] = tnow();
         H->sf = sbm;
         /* 0.29: white-hot cores (km) get lifted back to white in halo_row: the 800T LUT maps white to ~224 grey */
@@ -2171,7 +2295,7 @@ static int bloom_build(const char *path, halo_t *H, int strength, int use_previe
  * (Aerochrome) pink from its foliage; other colour looks get the halation (red-orange, from light sources). */
 static int glow_build(const char *path, halo_t *H, int strength, int use_preview, const lut3d *lut)
 {
-    if (lut && (lut->mono || lut->irc)) return bloom_build(path, H, strength, use_preview, lut);
+    if (lut && (lut->mono || lut->irc)) return bloom_build(path, H, strength & ~FILMLUT_GLOW_FLAGS, use_preview, lut);
     return halo_build(path, H, strength, use_preview);
 }
 
@@ -2230,7 +2354,7 @@ static int glow_take(const char *path, halo_t *H, int strength, const lut3d *lut
         g_pre.started = 0;
         mine = g_pre.ok && strength == g_pre.strength && g_format == g_pre.format && !strcmp(path, g_pre.path)
                && blm == g_pre.bloom;
-        if (mine && blm) { g_pre.ok = 0; g_pre_used = 1; return strength && bloom_finish(&g_pre.B, H, strength, lut); }
+        if (mine && blm) { g_pre.ok = 0; g_pre_used = 1; return strength && bloom_finish(&g_pre.B, H, strength & ~FILMLUT_GLOW_FLAGS, lut); }
         if (mine) { *H = g_pre.H; memset(&g_pre.H, 0, sizeof g_pre.H); g_pre.ok = 0; g_pre_used = 1; return 1; }
         halo_free(&g_pre.H);
         free(g_pre.B.acc); g_pre.B.acc = NULL;
@@ -2360,8 +2484,8 @@ static NOINLINE void halo_cells(const halo_t *H, unsigned char *row, int j0, int
             if (a == 0) continue;
             {
                 const float c = LERP4(c);
-                tg = g_tint[0] + g_tint[1] * c;
-                tb = g_tint[2] + g_tint[3] * c;
+                tg = H->tint[0] + H->tint[1] * c;
+                tb = H->tint[2] + H->tint[3] * c;
                 if (tg < 0) tg = 0;
                 if (tb < 0) tb = 0;
             }
@@ -2477,8 +2601,8 @@ static void halo_row(const halo_t *H, unsigned char *px, unsigned int width, uns
             float c = (c0[x0] * (1 - wx) + c0[x1] * wx) * (1 - wy) + (c1[x0] * (1 - wx) + c1[x1] * wx) * wy;
             /* 0.59: warmer, towards orange rather than pinky-red: more green, much less blue. Over 800T's blue
              * night the old blue share (half the green) screened to pink. */
-            tg = g_tint[0] + g_tint[1] * c;
-            tb = g_tint[2] + g_tint[3] * c;
+            tg = H->tint[0] + H->tint[1] * c;
+            tb = H->tint[2] + H->tint[3] * c;
             if (tg < 0) tg = 0;
             if (tb < 0) tb = 0;
         }
@@ -4266,8 +4390,11 @@ int filmlut_preview_halation(const char *path, int *argb, int w, int h, int stre
 {
     halo_t H, *C;
     unsigned char *row;
-    int x, y, bs, slot;
+    int x, y, bs, slot, ring;
     lut3d l;
+    strength = glow_arg(strength);
+    ring = strength & FILMLUT_GLOW_FLAGS;
+    strength &= ~FILMLUT_GLOW_FLAGS;
     if (strength <= 0 || w <= 0 || h <= 0) return 0;
     if (lut_file && filmlut_lut_init(&l, lut_file, lut_len) && (l.mono || l.irc))
         return preview_bloom(argb, w, h, strength, l.irc);
@@ -4275,14 +4402,14 @@ int filmlut_preview_halation(const char *path, int *argb, int w, int h, int stre
     bs = strength >= (int)HAL_MILD_HI ? 100 : strength;
     slot = bs == 100 ? 0 : 1;
     C = &g_ph[slot];
-    if (!C->g || strcmp(g_ph_path[slot], path) != 0 || g_ph_bs[slot] != bs) {
+    if (!C->g || strcmp(g_ph_path[slot], path) != 0 || g_ph_bs[slot] != (bs | ring)) {
         halo_free(C);
         memset(C, 0, sizeof *C);
         g_ph_path[slot][0] = 0;
         if (strlen(path) >= sizeof g_ph_path[slot]) return 0;
-        if (!halo_build(path, C, bs, 1)) return 0;       /* from the embedded preview when present */
+        if (!halo_build(path, C, bs | ring, 1)) return 0;       /* from the embedded preview when present */
         strcpy(g_ph_path[slot], path);
-        g_ph_bs[slot] = bs;
+        g_ph_bs[slot] = bs | ring;
     }
     halo_prepare(C, (unsigned)w);             /* kept with the map; redone only if the width changes */
     H = *C;

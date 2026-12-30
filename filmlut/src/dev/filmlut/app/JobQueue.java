@@ -236,7 +236,7 @@ public final class JobQueue {
     private static void setJob(Job job) {
         Diag.mem("job start");
         Native.setGrain(job.grain);
-        Native.setHalation(job.look.halation);
+        Native.setHalation(job.look.glow());
         Native.setGrainTop(job.look.grainTop);
         Native.setGrainSize(job.look.grainSize);
         Native.setGrainBw(job.look.grainBw);

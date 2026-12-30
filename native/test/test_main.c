@@ -71,7 +71,7 @@ int main(int argc, char **argv)
         o = getenv("FILMLUT_CROP");       /* 0.75: 140 = the centre 1/1.4 */
         if (o) filmlut_set_crop(atoi(o));
         o = getenv("FILMLUT_HALATION");   /* 0..100 */
-        if (o) filmlut_set_halation(atoi(o));
+        if (o) filmlut_set_halation(atoi(o) + (getenv("FILMLUT_RING") ? FILMLUT_GLOW_RING : 0) + (getenv("FILMLUT_RIM") ? FILMLUT_GLOW_RIM : 0));   /* FILMLUT_RING: 800T's ring */
         o = getenv("FILMLUT_HALAREA");    /* "lo,hi" */
         if (o) { void filmlut_set_halo_area(float, float); float lo = 0, hi = 0; if (sscanf(o, "%f,%f", &lo, &hi) == 2) filmlut_set_halo_area(lo, hi); }
         o = getenv("FILMLUT_COREANY");    /* "on,lo,hi" */
@@ -90,6 +90,10 @@ int main(int argc, char **argv)
         if (o) { void filmlut_set_lamp_rim(float, float, float, float, int, float, float, float); float a = 0, n = 0, c = 0, g = 0, ar = 0, lo = 0, hi = 0; int k = 0; sscanf(o, "%f,%f,%f,%f,%d,%f,%f,%f", &a, &n, &c, &g, &k, &ar, &lo, &hi); filmlut_set_lamp_rim(a, n, c, g, k, ar, lo, hi); }
         o = getenv("FILMLUT_LAMPSAT");    /* 0.94 test: "lo,hi" saturation where the lamp rule fades out */
         if (o) { void filmlut_set_lamp_sat(float, float); float lo = 0, hi = 0; sscanf(o, "%f,%f", &lo, &hi); filmlut_set_lamp_sat(lo, hi); }
+        o = getenv("FILMLUT_TARGET");     /* 1.09 test: 0 = 1.08's choice of lights */
+        if (o) { void filmlut_set_target(int); filmlut_set_target(atoi(o)); }
+        o = getenv("FILMLUT_REDLIGHT");   /* 1.09 test: 0 = red lights give no halation */
+        if (o) { void filmlut_set_red_light(float); filmlut_set_red_light((float)atof(o)); }
         o = getenv("FILMLUT_LAMPCLOSE");  /* 0.94 test: 0 = pockets inside a light are not excluded */
         if (o) { void filmlut_set_lamp_close(float); filmlut_set_lamp_close((float)atof(o)); }
         o = getenv("FILMLUT_RMID2");
@@ -201,7 +205,7 @@ int main(int argc, char **argv)
             filmlut_lut_argb(&l, px, px, (unsigned)(w * h));
         }
         if (getenv("FILMLUT_HALATION")) {
-            int s = atoi(getenv("FILMLUT_HALATION"));
+            int s = atoi(getenv("FILMLUT_HALATION")) + (getenv("FILMLUT_RING") ? FILMLUT_GLOW_RING : 0) + (getenv("FILMLUT_RIM") ? FILMLUT_GLOW_RIM : 0);
             double t1 = now();
             int ok = filmlut_preview_halation(argv[2], px, w, h, s, lut, len);
             double t2 = now();

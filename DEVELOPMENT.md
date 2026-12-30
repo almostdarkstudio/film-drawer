@@ -1880,3 +1880,45 @@ Speed only: byte-identical to 1.07. Not yet timed on the camera.
   - unit_test.c: quantiser, packed looks and YCbCr to RGB against the plain formulas (regress.sh runs it).
   - arm/count.sh: ARM instructions per pixel by stage and function, and a hash of the pixels after each.
 - publish.sh stops if the website's engine is older than filmlut.c, or was not copied into the repo.
+
+## 1.09: glow only on lights, not on glints or sky; red lights glow; 800T's and 50D's ring
+The user: the glow is "over sensitive to little reflections". Two causes in the red glow (800T, 50D, Almost Dark, and any
+colour look with its glow turned up). Constants SMALL_* and SKY_* in filmlut.c.
+- Specks: glow grows as light^0.4, which also lifts sources of less than a cell's light. Boot eyelets, a scaffolding joint
+  and a glint on car paint glowed half as much as a lamp. Below 5 cells of gathered light it now falls in proportion to
+  the light. 800T, red added round isolated sources on 18 night and dusk frames: faint specks 37.6 -> 19.0, in between
+  49.5 -> 34.2, white-hot lamps 68.3 -> 65.5. Off at strength 25 and below (it cost Almost Dark's lamps a fifth and its
+  specks barely glowed), full from 40. A 10-cell limit removed more but dimmed real distant lamps (DSC02166).
+- Sky behind branches (DSC0017: a whole tree orange). 0.81's area rule took the plain share of near-white cells, which
+  branches cut below its limit. The share is now taken with small gaps closed (lamp_rank), and blown patches in a large
+  COOL near-white area no longer count as lamps. In two of the 64 real 800T scans dark shapes against a bright sky stay dark.
+- Also gone: the glow's veil over sunlit autumn leaves (DSC02338) and a navy dress (DSC00745) by day.
+- Other stocks: Aerochrome, Infrared and Tri-X bloom by another rule, without the lift: files byte-identical to 1.08.
+- Checks: FILMLUT_TARGET=0 (test harness) = 1.08 byte for byte, 232 comparisons; early start = the same file; web engine =
+  the same files (9). Glow map about 0.01 s longer on the PC; not timed on the camera.
+- Open: a warm, broken-up sky (sunset) keeps its blown patches as lamps; "in between" sources are glints and small lamps
+  mixed.
+- Red lights (red neon, signs, tail lamps) now halate; before, a source needed luminance above 0.75, which pure red never
+  has. Constants RED_* in filmlut.c. A clipped, clearly red cell counts if its surroundings are dark in red (mean red
+  0.45-0.65 fades it out) and the photo is not red-lit as a whole (7-14% of it): without the second guard orange-lit
+  clothes (DSC01835, DSC01838) glowed at their edges; now they do not change. One plain blur (r2), red (c = -1.1),
+  strength by eye: few of the 64 scans show red lights (008, 010, 067). Worked out after the stages' maps are freed.
+  Checked: 88 photos in 800T, 47 in 50D and Almost Dark (22 of 182 conversions change by more than 0.05 levels on average);
+  FILMLUT_TARGET=0 FILMLUT_REDLIGHT=0 = 1.08 byte for byte (232); web engine the same (9); no measurable time on the PC.
+- 800T's ring (FILMLUT_GLOW_RING, added to the glow strength: per map, so previews and conversions of different looks do not
+  mix; Looks.glow(), worker.js glowOf()). Radial profiles outward from isolated lamps, 64 real scans (26 photos with such
+  lamps, both halves agree): real glow is tight and turns red outward; ours was wide and amber. Glow left at 10-20 px of
+  1024 against 1.5-3.5: real 14%, before 30%, now 20%. Green/red at 5-10 px: 0.54, 0.74, now 0.55. RING_TINT, RING_KSCALE;
+  strips and red lights keep their colour. 0.83's "less red" average came from the near-neutral edge. 800T and 50D: every other
+  look is byte-identical without the flag. 71 photos looked at, no hard edge round globes or signs (0.87's "bubble").
+  Known: downlights on white ceilings read slightly pink; small lamps still glow more than on film (kept on purpose).
+- 50D has the ring too (Looks.glow(), glowOf(); no engine change). Thin evidence: of 92 real scans 9 are dark and only 3
+  (038, 057, 072) show white lights, measured by hand. Glow left further out against close in 0.05-0.19, green/red 0.36-0.78;
+  ours on a forecourt lamp 0.21 and 0.81, with the ring 0.12 and 0.59. It agrees with how the film is made (no
+  anti-halation layer, as 800T). 71 photos with and without: the 16 that change most looked at, less haze, nothing broken.
+  Almost Dark keeps its amber glow: its own look, not a film.
+- 800T's tubes: a redder rim (FILMLUT_GLOW_RIM, a second flag, only with the ring; RIM_C, RIM_GRAD). Added green/red at 4, 6,
+  8 px of 1024 on the dark side: 4 tubes in real scans (018, 034) 0.27 0.21 0.18, before 0.36 0.33 0.32, now 0.25 0.21 0.21
+  (one garage photo). Same width; the real rim is still stronger: more strength made ours wide and hard-edged. 50D without
+  it, byte-identical: its one scan with tubes is more orange. 85 photos: 14 change by more than 0.05 levels. Bright thin
+  streaks of sunlight count as tubes and get a slightly redder edge too.

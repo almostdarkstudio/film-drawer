@@ -33,6 +33,10 @@ function lookFor(look, wbMode) {
   return { lut: balanced.lut, note: balanced.note };
 }
 
+/** The glow as the engine takes it: the two CineStill films' tight red-orange ring marked (FILMLUT_GLOW_RING 256),
+ *  and 800T's redder rim round tubes (FILMLUT_GLOW_RIM 512). As Looks.java glow(). */
+function glowOf(look, v) { return v > 0 ? v + ({ cs800t: 256 + 512, cs50d: 256 }[look.id] || 0) : v; }
+
 function preview(lut, glow, adobeDone) {
   const path = str(photo);
   let [lp, ll] = lut ? bytesIn(lut) : [0, 0];
@@ -81,7 +85,7 @@ function crop(format) {                     // exactly what the conversion will 
 function convert(m) {
   const { lut, note } = lookFor(m.look, m.wbMode);
   M._filmlut_set_grain(m.grain);
-  M._filmlut_set_halation(m.halation);
+  M._filmlut_set_halation(glowOf(m.look, m.halation));
   M._filmlut_set_grain_top(m.look.grainTop);
   M._filmlut_set_grain_size(m.look.grainSize);
   M._filmlut_set_grain_bw(m.look.grainBw ? 1 : 0);
@@ -118,7 +122,7 @@ onmessage = async (e) => {
       r = asShot();
     } else if (m.op === "preview") {
       const { lut, note } = lookFor(m.look, m.wbMode);
-      r = { ...preview(lut, m.glow), crop: crop(m.format), note };
+      r = { ...preview(lut, glowOf(m.look, m.glow)), crop: crop(m.format), note };
     } else if (m.op === "convert") r = convert(m);
     else if (m.op === "ping") r = { cores: navigator.hardwareConcurrency };
     postMessage({ id: m.id, ok: true, ...r }, r && r.px ? [r.px.buffer] : r && r.bytes ? [r.bytes.buffer] : []);

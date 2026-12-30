@@ -85,6 +85,12 @@ void filmlut_set_description(const char *d);   /* 0.89: EXIF ImageDescription (t
  * Black and white looks get a white glow from their own bright areas instead, and colour infrared looks
  * (Aerochrome) a pink one from their bright foliage. Uses a quick 1/8-scale pre-pass; deterministic. */
 void filmlut_set_halation(int strength);
+/* 1.09: added to a glow strength (here and in filmlut_preview_halation): CineStill 800T's ring, a tight glow that turns
+ * red-orange outward, instead of the wider amber one. Ignored by the white and pink blooms. */
+#define FILMLUT_GLOW_RING 256
+/* 1.09: added as well (only with the ring): a redder rim round tubes, for 800T (50D's are more orange). */
+#define FILMLUT_GLOW_RIM 512
+#define FILMLUT_GLOW_FLAGS (FILMLUT_GLOW_RING | FILMLUT_GLOW_RIM)
 
 /* Adds the glow (0..100) to a w x h ARGB preview of `path` that already has the look `lut_file` applied (the
  * look decides which glow), as the full conversion does (the halation map is cached for the last photo).

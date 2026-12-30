@@ -15,7 +15,7 @@ By Almost Dark Studio: https://almostdarkstudio.com
 - 44 looks in 8 groups: Kodak negative, Cinema, Fuji & Agfa negative, Fuji simulations, Slide,
   Instant, Specialty (Metropolis, Aerochrome-style infrared), Black & white. Film grain per look,
   sized to the photo and with its own grain in each colour layer;
-  CineStill 800T is tuned against real scans, with the red-orange halation around lights; 50D has a gentler one.
+  CineStill 800T is tuned against real scans, with a tight red-orange halation around lights; 50D has a gentler one.
   **Almost Dark**, in Cinema, is the studio's own low-light look, Vision3 500T as it looks once graded for a film:
   shadows that fall away into black while the subject keeps its light, golden lamplight, soft highlights and a faint warm glow round bright lamps at night. By day it is balanced as if through an 85 filter, as tungsten film is on a film set, so skin stays warm.
   **Colour Ortho**, also in Cinema, keeps Rollei Ortho 25's tones and a little of the photo's own colour: reds and
