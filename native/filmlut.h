@@ -12,6 +12,7 @@ typedef struct {
     int ir;                   /* 1: black and white infrared (Infrared: foliage light, blue sky dark) */
     int irc;                  /* 1: a colour infrared look (Aerochrome: mid-green foliage comes out red) */
     int gtab[3][256];         /* grain amplitude per output value and channel (filmlut_apply fills it) */
+    struct lut_pack *pack;    /* 1.07: the look packed for speed during a conversion, else NULL */
 } lut3d;
 
 /* Stage timings of the last filmlut_apply(), for tuning (text, e.g. "cpus=4 dec=12.1s ..."). */

@@ -1833,3 +1833,31 @@ An outside review of a dusk-and-daylight set (little artificial light, so colour
 - Frame marks: the picture's shape from image-aspect (4:3, 1:1 as well as 3:2, 16:9). At 4:3 the HX60's live view
   fills the 640x480 screen; the marks were drawn for 3:2 (the user: "too small for the screen size"). They are
   redrawn when the shape changes. 3:2 and 16:9 as before.
+
+## 1.07: faster conversions (same pixels), measured by counting the camera's own instructions
+Speed only: byte-identical to 1.06. Not yet timed on the camera.
+- Method: `filmlut.c` + libjpeg compiled with the NDK's compiler and the v7 flags, run in an ARM emulator (Unicorn) on 24
+  rows of a real photo, instructions counted per function. Checked against LOG.TXT of 5-6 Dec: seconds per counted
+  instruction agree within ~35% over decode, look, grain and encode, where the PC's timings had been misleading (0.90).
+  It counts instructions, not cache misses.
+- Instructions per pixel, 1.06 -> 1.07 (Portra 400 / Tri-X where they differ):
+  - decoder thread 116 -> 75. It hands over the planes as decoded (jpeg_read_raw_data); upsampling and YCbCr to RGB run on
+    the other threads (ycc_row, 41). Only for uncropped 4:2:2 at full size without NEON, else as before. The file is read
+    64 KB at a time: with libjpeg's 4 KB, half the MCUs missed its fast Huffman path (src_file; the glow map too).
+  - look 110 -> 68 / 50 (lut_pack: a grid point in one word, red and blue in one multiplication, no clamp; one channel for
+    black and white).
+  - grain 265 -> 190 / 159 -> 116 (grain_rows: tiles of 64 x 8 pixels; a cell hashed once per tile, blend weights loaded
+    once per 8 rows, one-instruction clamp). 0.90's kept cell rows were slower because they fell out of the cache.
+  - encode 164 -> 148 / 162 -> 70 (enc_fast: colour by multiplying, a quantiser that asks first whether the result is 0,
+    and for black and white looks no Cb / Cr work: they are always 128).
+- The decoder thread, when all slots are full, does look, glow and grain itself (par_help) instead of waiting. LOG.TXT:
+  "decoder helped" with its own [look glow grain]; "raw" when the planes were handed over. The [lut] figure now includes
+  ycc_row. Slots 12 -> 8 plus 4 spare sets of rows in raw mode: the same memory.
+- Tried, not kept: ycc_row and the look in one loop (124 instructions against 109 apart: too few registers).
+- apply_serial (the fallback) keeps the old look and encoder code; it shares grain_rows' formulas only through grain_row.
+- Checked against a build of the 1.06 source: 54 test-set photos over all 44 looks; formats, crop, grain sizes 50-300,
+  bw grain, 1/2 and 5/8 scale, prestarted glow, tiny and odd sizes, restart markers, a cut-off file, the serial path,
+  cancel, 40 conversions 8 at a time. The quantiser against true rounding for every table value; the look against lut_px
+  (a third of all colours, 44 looks); YCbCr to RGB for all 16.7M. ARM code (24 rows of one photo, Portra 400 and Tri-X):
+  each stage's output equal to 1.06's; the glow was not run there. Web engine: 50 conversions (44 looks) equal to 1.06.
+- The web engine (web/engine) is rebuilt from this source.

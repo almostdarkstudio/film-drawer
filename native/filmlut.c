@@ -9,6 +9,7 @@
  * LUT format (see film-app/luts/convert.py): "FLUT", N, then N^3 RGB triples,
  * red index fastest, then green, then blue.
  */
+#include <errno.h>
 #include <math.h>
 #include <pthread.h>
 #include <setjmp.h>
@@ -53,6 +54,7 @@ static void sync_dir_of(const char *path, int up)
 
 #include "jpeglib.h"
 #include "jerror.h"
+#include "jpegint.h"       /* 1.07: the encoder's stages (enc_fast) */
 #include "filmlut.h"
 
 /* ---- LUT ------------------------------------------------------------- */
@@ -66,6 +68,7 @@ int filmlut_lut_init(lut3d *l, const unsigned char *lut_file, size_t lut_len)
     l->n = lut_file[4];
     if (l->n < 2 || lut_len != 5 + (size_t)l->n * l->n * l->n * 3) return 0;
     l->t = lut_file + 5;
+    l->pack = NULL;
     l->mono = 1;                        /* a black and white look: every entry neutral */
     for (v = 5; v < (int)lut_len && l->mono; v += 3)
         if (lut_file[v] != lut_file[v + 1] || lut_file[v] != lut_file[v + 2]) l->mono = 0;
@@ -123,9 +126,139 @@ static inline void lut_px(const lut3d *l, int r, int g, int b, unsigned char *o)
 #undef FL_CH
 }
 
+/* 1.07: the look packed for the conversion (lut_pack; the previews use lut_px). Same result as lut_px for every colour:
+ * its sum c000*256 + f1*(ca-c000) + f2*(cb-ca) + f3*(c111-cb) is c000*(256-f1) + ca*(f1-f2) + cb*(f2-f3) + c111*f3, four
+ * weights >= 0 that add up to 256. So it never leaves 0..255 (no clamp), and red and blue fit side by side in one word
+ * (each at most 255*256 + 128 < 65536). A black and white look has one channel: one byte per grid point.
+ * at[c][v]: channel c's grid offset << 16 | weight for value v.
+ * NOINLINE below and elsewhere: the hot loops as functions of their own, so that each has ARM's registers to itself. */
+#define NOINLINE __attribute__((noinline))
+
+/* 0..255: one instruction on ARMv6 and up; the compiler makes five of the C */
+static inline int clamp8(int v)
+{
+#if defined(__ARM_ARCH_7A__)
+    __asm__("usat %0, #8, %1" : "=r"(v) : "r"(v));
+    return v;
+#else
+    return v < 0 ? 0 : v > 255 ? 255 : v;
+#endif
+}
+
+struct lut_pack {
+    unsigned int at[3][256];
+    unsigned int *rgb;                  /* n^3: R | G << 8 | B << 16 (colour) */
+    unsigned char *grey;                /* n^3 (black and white) */
+};
+
+static void lut_unpack(lut3d *l)
+{
+    if (l->pack) { free(l->pack->rgb); free(l->pack->grey); free(l->pack); l->pack = NULL; }
+}
+
+/* Without memory for it: l->pack stays NULL and lut_px does the work. */
+static void lut_pack(lut3d *l)
+{
+    const int n = l->n, n3 = n * n * n;
+    struct lut_pack *k;
+    int i;
+    if (n3 > 65535 || !(k = (struct lut_pack *)calloc(1, sizeof *k))) return;
+    if (l->mono) k->grey = (unsigned char *)malloc(n3);
+    else k->rgb = (unsigned int *)malloc((size_t)n3 * 4);
+    if (!k->grey && !k->rgb) { free(k); return; }
+    for (i = 0; i < n3; i++) {
+        const unsigned char *e = l->t + i * 3;
+        if (k->grey) k->grey[i] = e[0];
+        else k->rgb[i] = e[0] | (unsigned int)e[1] << 8 | (unsigned int)e[2] << 16;
+    }
+    for (i = 0; i < 256; i++) {
+        k->at[0][i] = (unsigned int)l->idx[i] << 16 | (unsigned int)l->frac[i];
+        k->at[1][i] = (unsigned int)(l->idx[i] * n) << 16 | (unsigned int)l->frac[i];
+        k->at[2][i] = (unsigned int)(l->idx[i] * n * n) << 16 | (unsigned int)l->frac[i];
+    }
+    l->pack = k;
+}
+
+/* ar, ag, ab: at[] of the three channels. The branches are lut_px's; ties give the same sum either way. */
+#define PACK_PATH(dr, dg, db) \
+    const unsigned int at = (ar + ag + ab) >> 16; \
+    int fr = ar & 0xFFFF, fg = ag & 0xFFFF, fb = ab & 0xFFFF, f1, f2, f3, da, dc; \
+    if (fr >= fg) { \
+        if (fg >= fb)      { da = dr; dc = dr + dg; f1 = fr; f2 = fg; f3 = fb; } \
+        else if (fr >= fb) { da = dr; dc = dr + db; f1 = fr; f2 = fb; f3 = fg; } \
+        else               { da = db; dc = dr + db; f1 = fb; f2 = fr; f3 = fg; } \
+    } else { \
+        if (fb >= fg)      { da = db; dc = dg + db; f1 = fb; f2 = fg; f3 = fr; } \
+        else if (fb >= fr) { da = dg; dc = dg + db; f1 = fg; f2 = fb; f3 = fr; } \
+        else               { da = dg; dc = dr + dg; f1 = fg; f2 = fr; f3 = fb; } \
+    } \
+    f1 -= f2; f2 -= f3;
+
+static inline void pack_rgb(const unsigned int *t, int n, int nn, unsigned int ar, unsigned int ag, unsigned int ab, unsigned char *o)
+{
+    PACK_PATH(1, n, nn)
+    const unsigned int *c = t + at;
+    const unsigned int e0 = c[0], e1 = c[da], e2 = c[dc], e3 = c[1 + n + nn];
+    const unsigned int f0 = 256 - f1 - f2 - f3;
+    unsigned int rb = (e0 & 0xFF00FFu) * f0 + (e1 & 0xFF00FFu) * f1 + (e2 & 0xFF00FFu) * f2 + (e3 & 0xFF00FFu) * f3 + 0x800080u;
+    unsigned int g = (e0 >> 8 & 0xFF) * f0 + (e1 >> 8 & 0xFF) * f1 + (e2 >> 8 & 0xFF) * f2 + (e3 >> 8 & 0xFF) * f3 + 128;
+    o[0] = (unsigned char)(rb >> 8);
+    o[1] = (unsigned char)(g >> 8);
+    o[2] = (unsigned char)(rb >> 24);
+}
+
+static inline void pack_grey(const unsigned char *t, int n, int nn, unsigned int ar, unsigned int ag, unsigned int ab, unsigned char *o)
+{
+    PACK_PATH(1, n, nn)
+    const unsigned char *c = t + at;
+    o[0] = o[1] = o[2] = (unsigned char)((c[0] * (256 - f1 - f2 - f3) + c[da] * f1 + c[dc] * f2 + c[1 + n + nn] * f3 + 128) >> 8);
+}
+
+static NOINLINE void look_rgb(const unsigned int *at, const unsigned int *t, int n, int nn, unsigned char *px, unsigned int count)
+{
+    for (; count; count--, px += 3) pack_rgb(t, n, nn, at[px[0]], at[256 + px[1]], at[512 + px[2]], px);
+}
+
+static NOINLINE void look_grey(const unsigned int *at, const unsigned char *t, int n, int nn, unsigned char *px, unsigned int count)
+{
+    for (; count; count--, px += 3) pack_grey(t, n, nn, at[px[0]], at[256 + px[1]], at[512 + px[2]], px);
+}
+
+/* 1.07: one row from the decoder's planes (4:2:2: cb, cr half as wide, dw samples) to RGB, with libjpeg's integers: its
+ * h2v1_fancy_upsample (3/4 the nearer sample + 1/4 the further) and ycc_rgb_convert (FIX(1.40200) = 91881,
+ * 1.77200 = 116130, 0.71414 = 46802, 0.34414 = 22554), multiplied instead of looked up. */
+static NOINLINE void ycc_row(const unsigned char *y, const unsigned char *cb, const unsigned char *cr,
+                             unsigned int dw, unsigned int width, unsigned char *o)
+{
+    int k, last = (int)dw - 1;
+#define YCC_PX(u, v) do { \
+        const int yy = *y++, b_ = (u), r_ = (v); \
+        o[0] = (unsigned char)clamp8(yy + ((91881 * r_ + 32768 - 91881 * 128) >> 16)); \
+        o[1] = (unsigned char)clamp8(yy + ((32768 + (22554 + 46802) * 128 - 22554 * b_ - 46802 * r_) >> 16)); \
+        o[2] = (unsigned char)clamp8(yy + ((116130 * b_ + 32768 - 116130 * 128) >> 16)); \
+        o += 3; \
+    } while (0)
+    YCC_PX(cb[0], cr[0]);
+    YCC_PX((3 * cb[0] + cb[1] + 2) >> 2, (3 * cr[0] + cr[1] + 2) >> 2);
+    for (k = 1; k < last; k++) {
+        const int b = 3 * *++cb, r = 3 * *++cr;
+        YCC_PX((b + cb[-1] + 1) >> 2, (r + cr[-1] + 1) >> 2);
+        YCC_PX((b + cb[1] + 2) >> 2, (r + cr[1] + 2) >> 2);
+    }
+    YCC_PX((3 * cb[1] + cb[0] + 1) >> 2, (3 * cr[1] + cr[0] + 1) >> 2);
+    if (!(width & 1)) YCC_PX(cb[1], cr[1]);
+#undef YCC_PX
+}
+
 void filmlut_lut_rgb(const lut3d *l, unsigned char *px, unsigned int count)
 {
     unsigned int x;
+    if (l->pack) {
+        const int n = l->n;
+        if (l->pack->grey) look_grey(l->pack->at[0], l->pack->grey, n, n * n, px, count);
+        else look_rgb(l->pack->at[0], l->pack->rgb, n, n * n, px, count);
+        return;
+    }
     for (x = 0; x < count; x++, px += 3) lut_px(l, px[0], px[1], px[2], px);
 }
 
@@ -833,6 +966,201 @@ static void grain_row(const lut3d *lut, unsigned char *px, unsigned int width, u
     else grain_row_colour(lut, px, width, height, y);
 }
 
+/* 1.07: the same grain again, for the rows of one MCU row together, in tiles of GR_TW pixels x up to 8 rows. Byte-identical
+ * to the rows above. What a tile saves:
+ * - the noise of a cell is hashed once per tile, not once per picture row (a cell is 2-11 rows high);
+ * - the blend weights across depend on x only: loaded once for the tile's 8 rows.
+ * (0.90 tried keeping cell rows for a whole picture row: slower, they fell out of the cache. A tile's stay in it.)
+ * Noise is kept as 0..131070 (tri_noise + 65535). The weights add up to 1024 exactly, so after each >> 10 the offset is
+ * still exactly 65535, and it is taken off once, in the constants of the last step. */
+#define GR_TW 64
+#define GR_TH 8
+#define GR_TS (GR_TW + 8)               /* cells a tile can touch: at most one per pixel, + 4 */
+#define GR_TN (GR_TW * GR_TH)           /* values in a tile */
+#define GR_OFF 65535
+
+typedef struct { unsigned int xoff, yoff, step, seed; } oct_def;
+
+static void oct_tile(int *out, const oct_def *o, unsigned int x0, unsigned int n, unsigned int y0, unsigned int nr)
+{
+    int noise[4][GR_TS], cv[GR_TH][GR_TS];
+    unsigned int have[4], pos = o->xoff + x0 * o->step, i, j, k;
+    const unsigned int step = o->step, c0 = pos >> 16, nc = ((pos + (n - 1) * step) >> 16) - c0 + 4;
+    for (i = 0; i < nr; i++) {
+        const unsigned int v = (y0 + i) * step + o->yoff, cy = v >> 16;
+        const int *wy = g_bsw[(v >> 8) & 255];
+        const int w0 = wy[0], w1 = wy[1], w2 = wy[2], w3 = wy[3];
+        const int *a, *b, *c, *d;
+        int *q = cv[i];
+        for (j = 0; j < 4; j++) {
+            const unsigned int row = cy - 1 + j;
+            int *t = noise[row & 3];
+            unsigned int hx, hy;
+            if (i && have[row & 3] == row) continue;
+            have[row & 3] = row;
+            hx = (c0 - 1) * 0x8da6b343u; hy = row * 0xd8163841u ^ o->seed;
+            for (k = 0; k < nc; k++, hx += 0x8da6b343u) {
+                unsigned int h = hx ^ hy;                          /* tri_noise */
+                h ^= h >> 13; h *= 0x5bd1e995u; h ^= h >> 15;
+                t[k] = (int)((h & 0xFFFF) + (h >> 16));
+            }
+        }
+        a = noise[(cy - 1) & 3]; b = noise[cy & 3]; c = noise[(cy + 1) & 3]; d = noise[(cy + 2) & 3];
+        for (k = 0; k < nc; k++) q[k] = (w0 * a[k] + w1 * b[k] + w2 * c[k] + w3 * d[k]) >> 10;
+    }
+    for (k = 0; k < n; k++, pos += step) {
+        const int *w = g_bsw[(pos >> 8) & 255], *q = cv[0] + ((pos >> 16) - c0);
+        const int w0 = w[0], w1 = w[1], w2 = w[2], w3 = w[3];
+        int *p = out + k * GR_TH;
+#define OCT1 *p++ = (w0 * q[0] + w1 * q[1] + w2 * q[2] + w3 * q[3]) >> 10; q += GR_TS
+        if (nr == GR_TH) { OCT1; OCT1; OCT1; OCT1; OCT1; OCT1; OCT1; OCT1; }
+        else for (i = nr; i; i--) { OCT1; }
+#undef OCT1
+    }
+}
+
+/* One row of a tile: the two octaves, the fine noise, the clumping and the tail (as in grain_row_mono / _colour), into b0. */
+/* p: the row in b1; bz is GR_TN before it, b0 GR_TN after it (one pointer: short of registers). */
+#define GR_MIX(W0, W1, CL, COARSE) \
+    for (; n; n--, p += GR_TH, hx += 0x8da6b343u) { \
+        unsigned int h = hx ^ hy;                                  /* tri_noise(x, y, 0x165667b1u) */ \
+        int nn = (p[GR_TN] * (W0) + p[0] * (W1) - GR_OFF * ((W0) + (W1))) >> 8; \
+        h ^= h >> 13; h *= 0x5bd1e995u; h ^= h >> 15; \
+        nn = (nn * GR_LUMA + (int)((h & 0xFFFF) + (h >> 16)) * GR_FINE - GR_OFF * GR_FINE) >> 12; \
+        nn = nn * ((p[-GR_TN] * (CL) + (1024 << 16) - GR_OFF * (CL)) >> 16) >> 10; \
+        if (COARSE) nn += (p[-GR_TN] - GR_OFF) * (COARSE) >> 12; \
+        nn += (nn * (nn < 0 ? -nn : nn) >> 10) * GR_TAIL >> 8; \
+        p[GR_TN] = nn; \
+    }
+static NOINLINE void grain_mix_mono(int *p, unsigned int n, unsigned int hx, unsigned int hy)
+{
+    GR_MIX(GR_W0_MONO, GR_W1_MONO, GR_CLUMP2_MONO, GR_COARSE_MONO)
+}
+static NOINLINE void grain_mix_colour(int *p, unsigned int n, unsigned int hx, unsigned int hy)
+{
+    GR_MIX(GR_W0_CBS, GR_W1_CBS, GR_CLUMP_CBS, 0)
+}
+#undef GR_MIX
+
+/* p: the row in bu; the grain (b0) is GR_TN before it, bv GR_TN after it. t: gtab[0] (gtab[1] = t + 256, [2] = t + 512). */
+static NOINLINE void grain_add(unsigned char *px, const int *p, unsigned int n, int chroma, const int *t)
+{
+    const int off = GR_OFF * chroma;
+    for (; n; n--, p += GR_TH, px += 3) {
+        const int p0 = px[0], p1 = px[1], p2 = px[2];
+        const int cu = (p[0] * chroma - off) >> 11, cv = (p[GR_TN] * chroma - off) >> 11;
+        const int ln = p[-GR_TN] * t[256 + ((p0 * 77 + p1 * 150 + p2 * 29) >> 8)] + (1 << 20);
+        px[0] = (unsigned char)clamp8(p0 + ((ln + cu * t[p0]) >> 21));
+        px[1] = (unsigned char)clamp8(p1 + ((ln - ((cu + cv) >> 1) * t[256 + p1]) >> 21));
+        px[2] = (unsigned char)clamp8(p2 + ((ln + cv * t[512 + p2]) >> 21));
+    }
+}
+
+static NOINLINE void grain_add_mono(unsigned char *px, const int *p, unsigned int n, const int *t)
+{
+    for (; n; n--, p += GR_TH, px += 3) {
+        const int v = px[0];
+        px[0] = px[1] = px[2] = (unsigned char)clamp8(v + ((*p * t[v] + (1 << 20)) >> 21));
+    }
+}
+
+/* rows: nr (<= 8) rows of `width` pixels, picture rows y0.. of a picture of width x height. */
+static void grain_rows(const lut3d *lut, JSAMPARRAY rows, unsigned int nr, unsigned int width, unsigned int pw, unsigned int height, unsigned int y0)
+{
+    const int bw = !lut->mono && !lut->ir && g_grain_bw, mono = lut->mono || bw;      /* as grain_row */
+    const int *tr = lut->gtab[0];
+    const unsigned int size = pw > height ? pw : height;
+    unsigned int cells = (mono ? GR_CELLS_MONO : GR_CELLS_CBS) * 10000 / (g_gsize * g_crop), step, step1, x0, i, k;
+    const int chroma = (int)(GR_CHROMA_CBS * (g_gsize / 100.0) * sqrt(g_gsize / 100.0) + 0.5);
+    int buf[5 * GR_TN], *const bz = buf, *const b1 = buf + GR_TN, *const b0 = b1 + GR_TN, *const bu = b0 + GR_TN, *const bv = bu + GR_TN;
+    oct_def o0, o1, oz, ou, ov;
+    if (!g_grain) return;
+    if (g_fscale != 1.0f) cells = (unsigned int)(cells * g_fscale + 0.5f);   /* 0.89: Format */
+    step = size > cells * 3 / 2 ? (cells << 16) / size : 43690;
+    step1 = step * (mono ? GR_OCT_MONO : GR_OCT_CBS) / 10;
+    if (step > 65536 || step1 > 65536 || g_grain_ref || nr > GR_TH) {
+        for (i = 0; i < nr; i++) grain_row(lut, rows[i], pw, height, y0 + i);
+        return;
+    }
+    o0.xoff = 0;       o0.yoff = 0;       o0.step = step;             o0.seed = 0x5bd1e995u ^ g_seed;
+    o1.xoff = 0x3700u; o1.yoff = 0x5300u; o1.step = step1;            o1.seed = 0x27d4eb2fu ^ g_seed;
+    oz.xoff = 0x6000u; oz.yoff = 0x6000u; oz.step = step * 2 / 5;     oz.seed = 0x85ebca6bu ^ g_seed;
+    ou.xoff = 0x2100u; ou.yoff = 0x4400u; ou.step = step * GR_CW / 8; ou.seed = 0x3c6ef372u ^ g_seed;
+    ov.xoff = 0x9100u; ov.yoff = 0xa400u; ov.step = step * GR_CW / 8; ov.seed = 0x1b873593u ^ g_seed;
+    for (x0 = 0; x0 < width; x0 += GR_TW) {
+        const unsigned int n = width - x0 < GR_TW ? width - x0 : GR_TW;
+        oct_tile(b0, &o0, x0, n, y0, nr);
+        oct_tile(b1, &o1, x0, n, y0, nr);
+        oct_tile(bz, &oz, x0, n, y0, nr);
+        if (!mono) { oct_tile(bu, &ou, x0, n, y0, nr); oct_tile(bv, &ov, x0, n, y0, nr); }
+        for (i = 0; i < nr; i++) {
+            unsigned char *px = rows[i] + (size_t)x0 * 3;
+            const unsigned int hx = x0 * 0x8da6b343u, hy = (y0 + i) * 0xd8163841u ^ 0x165667b1u;
+            if (!mono) {
+                grain_mix_colour(b1 + i, n, hx, hy);
+                grain_add(px, bu + i, n, chroma, tr);
+            } else {
+                grain_mix_mono(b1 + i, n, hx, hy);
+                if (!bw) grain_add_mono(px, b0 + i, n, tr);
+                else for (k = i; k < n * GR_TH; k += GR_TH, px += 3) mono_put(px, b0[k], tr, bw);
+            }
+        }
+    }
+}
+
+/* ---- reading the photo ------------------------------------------------ */
+
+/* 1.07: libjpeg's own file source, with a 64 KB buffer. libjpeg decodes a 4:2:2 MCU by its fast Huffman path only while
+ * 2 KB are in the buffer: with the library's 4 KB one, about half of a photo went through the slow path (and Android
+ * 2.3 read it 1 KB at a time). Reads from the file's current position, past stdio. */
+#define SRC_BUF 65536
+typedef struct { struct jpeg_source_mgr pub; int fd; int start; JOCTET *buf; } file_src;
+
+static void src_nop(j_decompress_ptr c) { (void)c; }
+
+static boolean src_fill(j_decompress_ptr c)
+{
+    file_src *s = (file_src *)c->src;
+    long n;
+    do n = (long)read(s->fd, s->buf, SRC_BUF); while (n < 0 && errno == EINTR);
+    if (n <= 0) {                                      /* as jdatasrc.c: an error for an empty file, else a warning */
+        if (s->start) ERREXIT(c, JERR_INPUT_EMPTY);
+        WARNMS(c, JWRN_JPEG_EOF);
+        s->buf[0] = 0xFF; s->buf[1] = JPEG_EOI;
+        n = 2;
+    }
+    s->pub.next_input_byte = s->buf;
+    s->pub.bytes_in_buffer = (size_t)n;
+    s->start = 0;
+    return TRUE;
+}
+
+static void src_skip(j_decompress_ptr c, long n)
+{
+    struct jpeg_source_mgr *s = c->src;
+    if (n <= 0) return;
+    while (n > (long)s->bytes_in_buffer) { n -= (long)s->bytes_in_buffer; src_fill(c); }
+    s->next_input_byte += n;
+    s->bytes_in_buffer -= (size_t)n;
+}
+
+static void src_file(j_decompress_ptr c, FILE *f)
+{
+    file_src *s = (file_src *)(*c->mem->alloc_small)((j_common_ptr)c, JPOOL_PERMANENT, sizeof *s);
+    s->buf = (JOCTET *)(*c->mem->alloc_large)((j_common_ptr)c, JPOOL_PERMANENT, SRC_BUF);
+    s->fd = fileno(f);
+    s->start = 1;
+    lseek(s->fd, ftell(f), SEEK_SET);                  /* where stdio is, whatever it has read ahead */
+    s->pub.init_source = src_nop;
+    s->pub.fill_input_buffer = src_fill;
+    s->pub.skip_input_data = src_skip;
+    s->pub.resync_to_restart = jpeg_resync_to_restart;
+    s->pub.term_source = src_nop;
+    s->pub.next_input_byte = NULL;
+    s->pub.bytes_in_buffer = 0;
+    c->src = &s->pub;
+}
+
 /* ---- embedded preview (MPF) ------------------------------------------ */
 
 static unsigned int rd16(const unsigned char *p, int le) { return le ? p[0] | p[1] << 8 : p[0] << 8 | p[1]; }
@@ -1319,7 +1647,7 @@ static int halo_build(const char *path, halo_t *H, int strength, int use_preview
     }
     t_dec = tnow();
     jpeg_create_decompress(&d);
-    jpeg_stdio_src(&d, f);
+    if (use_preview) jpeg_stdio_src(&d, f); else src_file(&d, f);
     jpeg_read_header(&d, TRUE);
     d.out_color_space = JCS_RGB;
     d.dct_method = JDCT_IFAST;
@@ -1728,7 +2056,7 @@ static int bloom_build(const char *path, halo_t *H, int strength, int use_previe
         use_preview = off > 0;
     }
     jpeg_create_decompress(&d);
-    jpeg_stdio_src(&d, f);
+    if (use_preview) jpeg_stdio_src(&d, f); else src_file(&d, f);
     jpeg_read_header(&d, TRUE);
     d.out_color_space = JCS_RGB;
     d.dct_method = JDCT_IFAST;
@@ -2755,6 +3083,7 @@ finish:
  */
 #define NENC 3
 #define PSLOTS (NENC * 4)
+#define PSLOTS_RAW (PSLOTS - NENC - 1)  /* 1.07: with the spare rows of the 4 threads: the same memory */
 #define CHUNK (256 * 1024)
 
 typedef struct {
@@ -2816,6 +3145,120 @@ static void md_free(memdest *m)
     m->nchunks = m->cap = 0;
 }
 
+/* 1.07: the encoder's own steps, with the same results as libjpeg's C code, put in place of them after
+ * jpeg_start_compress (not where libjpeg has NEON versions):
+ * - RGB to YCbCr by multiplying instead of adding up eight table entries per pixel (jccolor.c's integers);
+ * - the quantiser first asks whether a coefficient rounds to 0, as most do (jcdctmgr.c divides every one). lim is the
+ *   smallest size that does not, found with its own formula (enc_fast);
+ * - black and white looks: R = G = B, so Y is that value and Cb and Cr are 128 everywhere, all of whose coefficients are
+ *   0. Only Y is worked out. */
+typedef struct { unsigned short lim, recip, corr, shift; } qcoef;
+typedef struct { qcoef q[2][DCTSIZE2]; int mono; } enc_steps;
+
+extern int jsimd_can_fdct_islow(void);
+extern int jsimd_can_ycc_rgb(void);
+
+/* One pass of jpeg_fdct_islow (jfdctint.c, the same integers) over a0..a7, results to o[0], o[st] .. o[st * 7]. Its own
+ * copy because the library's works on int or short depending on how it was built; and it reads the samples directly. */
+#define FDCT_PASS(a0, a1, a2, a3, a4, a5, a6, a7, o, st, DC, sh) do { \
+        const int s0 = (a0) + (a7), s1 = (a1) + (a6), s2 = (a2) + (a5), s3 = (a3) + (a4); \
+        int d7 = (a0) - (a7), d6 = (a1) - (a6), d5 = (a2) - (a5), d4 = (a3) - (a4); \
+        const int e0 = s0 + s3, e3 = s0 - s3, e1 = s1 + s2, e2 = s1 - s2, rd = 1 << ((sh) - 1); \
+        int z1 = (e2 + e3) * 4433 + rd, z2, z3, z4, z5; \
+        (o)[0] = DC(e0 + e1, 1); (o)[(st) * 4] = DC(e0 - e1, 0); \
+        (o)[(st) * 2] = (z1 + e3 * 6270) >> (sh); (o)[(st) * 6] = (z1 - e2 * 15137) >> (sh); \
+        z1 = d4 + d7; z2 = d5 + d6; z3 = d4 + d6; z4 = d5 + d7; z5 = (z3 + z4) * 9633 + rd; \
+        z1 = z1 * -7373; z2 = z2 * -20995; z3 = z3 * -16069 + z5; z4 = z4 * -3196 + z5; \
+        (o)[(st) * 7] = (d4 * 2446 + z1 + z3) >> (sh); (o)[(st) * 5] = (d5 * 16819 + z2 + z4) >> (sh); \
+        (o)[(st) * 3] = (d6 * 25172 + z2 + z3) >> (sh); (o)[st] = (d7 * 12299 + z1 + z4) >> (sh); \
+    } while (0)
+#define FDCT_DC1(v, first) (((v) - ((first) ? 8 * 128 : 0)) * 4)      /* samples are 0..255 here, -128..127 there */
+#define FDCT_DC2(v, first) (((v) + 2) >> 2)
+
+static void enc_colour(j_compress_ptr c, JSAMPARRAY in, JSAMPIMAGE out, JDIMENSION row, int nrows)
+{
+    for (; nrows > 0; nrows--, row++) {
+        const unsigned char *p = *in++, *e = p + (size_t)c->image_width * 3;
+        unsigned char *y = out[0][row], *cb = out[1][row], *cr = out[2][row];
+        for (; p < e; p += 3) {
+            const int r = p[0], g = p[1], b = p[2];
+            *y++ = (unsigned char)((19595 * r + 38470 * g + 7471 * b + 32768) >> 16);
+            *cb++ = (unsigned char)((32768 * b - 11059 * r - 21709 * g + (128 << 16) + 32767) >> 16);
+            *cr++ = (unsigned char)((32768 * r - 27439 * g - 5329 * b + (128 << 16) + 32767) >> 16);
+        }
+    }
+}
+
+static void enc_grey(j_compress_ptr c, JSAMPARRAY in, JSAMPIMAGE out, JDIMENSION row, int nrows)
+{
+    for (; nrows > 0; nrows--, row++) {
+        const unsigned char *p = *in++;
+        unsigned char *y = out[0][row], *e = y + c->image_width;
+        for (; y < e; p += 3) *y++ = *p;
+    }
+}
+
+/* Y only, padded to whole blocks as jcsample.c does (4:2:2: one row at a time, Y at full size) */
+static void enc_grey_down(j_compress_ptr c, JSAMPIMAGE in, JDIMENSION in_row, JSAMPIMAGE out, JDIMENSION out_row)
+{
+    const JDIMENSION w = c->image_width, full = c->comp_info[0].width_in_blocks * DCTSIZE;
+    unsigned char *o = out[0][out_row];
+    memcpy(o, in[0][in_row], w);
+    if (full > w) memset(o + w, o[w - 1], full - w);
+}
+
+static void enc_dct(j_compress_ptr c, jpeg_component_info *ci, JSAMPARRAY rows, JBLOCKROW out,
+                    JDIMENSION row, JDIMENSION col, JDIMENSION blocks)
+{
+    const enc_steps *s = (const enc_steps *)c->client_data;
+    const qcoef *qt = s->q[ci->quant_tbl_no];
+    memset(out, 0, blocks * sizeof(JBLOCK));
+    if (s->mono && ci->component_index) return;
+    for (rows += row; blocks > 0; blocks--, col += DCTSIZE, out++) {
+        int ws[DCTSIZE2], *w = ws;
+        const qcoef *q = qt;
+        JCOEF *o = out[0];
+        int i;
+        for (i = 0; i < DCTSIZE; i++, w += DCTSIZE) {
+            const unsigned char *p = rows[i] + col;
+            FDCT_PASS(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], w, 1, FDCT_DC1, 11);
+        }
+        for (i = 0, w = ws; i < DCTSIZE; i++, w++)
+            FDCT_PASS(w[0], w[8], w[16], w[24], w[32], w[40], w[48], w[56], w, 8, FDCT_DC2, 15);
+        for (i = 0; i < DCTSIZE2; i++, q++) {
+            const int v = ws[i], a = v < 0 ? -v : v;
+            if (a >= q->lim) {
+                const int t = (int)((unsigned int)(a + q->corr) * q->recip >> q->shift);
+                o[i] = (JCOEF)(v < 0 ? -t : t);
+            }
+        }
+    }
+}
+
+static void enc_fast(j_compress_ptr c, enc_steps *s, int mono)
+{
+    int t, i;
+    if (jsimd_can_fdct_islow() || c->dct_method != JDCT_ISLOW || c->num_components != 3) return;
+    for (t = 0; t < 2; t++)
+        for (i = 0; i < DCTSIZE2; i++) {
+            /* compute_reciprocal() of jcdctmgr.c; the divisor (8 x the table's value, >= 8) is never 1 */
+            const unsigned int d = (unsigned int)c->quant_tbl_ptrs[t]->quantval[i] << 3;
+            unsigned int r = 16, fq, fr, corr = d / 2, a = 0;
+            qcoef *q = &s->q[t][i];
+            while (d >> (r - 16) > 1) r++;
+            fq = (1u << r) / d; fr = (1u << r) % d;
+            if (fr == 0) { fq >>= 1; r--; } else if (fr <= d / 2) corr++; else fq++;
+            q->recip = (unsigned short)fq; q->corr = (unsigned short)corr; q->shift = (unsigned short)r;
+            while (((a + corr) * fq >> r) == 0) a++;
+            q->lim = (unsigned short)a;
+        }
+    s->mono = mono;
+    c->client_data = s;
+    c->fdct->forward_DCT = enc_dct;
+    c->cconvert->color_convert = mono ? enc_grey : enc_colour;
+    if (mono) c->downsample->downsample = enc_grey_down;
+}
+
 typedef struct par_s par_t;
 
 typedef struct {
@@ -2827,7 +3270,9 @@ typedef struct {
     int c_ok;
     JDIMENSION height;                  /* rows this encoder receives */
     double busy, wait;
-    double t_lut, t_glow, t_grain;      /* 0.90: where the busy time goes (the rest: encoding) */
+    double t[3];                        /* 0.90: where the busy time goes: look, glow, grain (the rest: encoding) */
+    JSAMPARRAY spare;                   /* 1.07: raw: 8 rows to work in, swapped with the slot's */
+    enc_steps steps;
     size_t *seg_start, *seg_end;        /* per MCU row, offsets in dest */
     int nseg;
 } enc_t;
@@ -2836,6 +3281,11 @@ struct par_s {
     pthread_mutex_t mu;
     pthread_cond_t cv;
     slot_t slot[PSLOTS];
+    int nslots;                         /* 1.07: PSLOTS, or PSLOTS_RAW */
+    int raw;                            /* 1.07: slots hold the decoder's planes (Y, Cb, Cr side by side in each row) */
+    JDIMENSION ystride, cwidth;         /* raw: where Cb starts in a row (Cr: half of it further on); chroma samples */
+    JSAMPARRAY spare;                   /* raw: the decoder thread's, for par_help */
+    double t[3], help;                  /* 1.07: look, glow, grain done by the decoder thread, and their time */
     int units;                          /* MCU rows in the image */
     JDIMENSION width, height;
     JDIMENSION xs, ow;                  /* 0.89: Format: columns to skip, width written (win_t) */
@@ -2858,6 +3308,49 @@ static void par_fail(par_t *p, const char *what, const char *detail)
     }
     pthread_cond_broadcast(&p->cv);
     pthread_mutex_unlock(&p->mu);
+}
+
+/* Look, glow and grain on one decoded MCU row (the slot is the caller's: S_MAPPING). */
+static void par_map(par_t *p, slot_t *s, JSAMPARRAY spare, double *t)
+{
+    const unsigned y = (unsigned)s->seq * 8;
+    double ta = tnow(), tb;
+    int i;
+    for (i = 0; i < s->nrows; i++) {
+        if (p->raw) {
+            const JSAMPROW in = s->rows[i];
+            ycc_row(in, in + p->ystride, in + p->ystride + p->ystride / 2, p->cwidth, p->width, spare[i]);
+            s->rows[i] = spare[i];
+            spare[i] = in;
+        }
+        filmlut_lut_rgb(p->lut, s->rows[i], p->width);
+    }
+    tb = tnow(); t[0] += tb - ta; ta = tb;
+    for (i = 0; i < s->nrows; i++) halo_row(&p->halo, s->rows[i], p->width, p->height, y + i);
+    tb = tnow(); t[1] += tb - ta; ta = tb;
+    grain_rows(p->lut, s->rows, (unsigned)s->nrows, p->width, p->width, p->height, y);
+    t[2] += tnow() - ta;
+}
+
+/* 1.07: the decoder thread, when every slot is full: instead of waiting (4-6 s of a colour photo) it does the look, glow
+ * and grain of the decoded row that is furthest from being encoded. Called and returns with the lock held; 0: none left. */
+static int par_help(par_t *p)
+{
+    slot_t *s = NULL;
+    double t0;
+    int i;
+    for (i = 0; i < p->nslots; i++)
+        if (p->slot[i].state == S_DECODED && (!s || p->slot[i].seq > s->seq)) s = &p->slot[i];
+    if (!s) return 0;
+    s->state = S_MAPPING;
+    pthread_mutex_unlock(&p->mu);
+    t0 = tnow();
+    par_map(p, s, p->spare, p->t);
+    p->help += tnow() - t0;
+    pthread_mutex_lock(&p->mu);
+    s->state = S_MAPPED;
+    pthread_cond_broadcast(&p->cv);
+    return 1;
 }
 
 static void *par_encoder(void *arg)
@@ -2889,6 +3382,7 @@ static void *par_encoder(void *arg)
     c->write_JFIF_header = FALSE;
     c->restart_in_rows = 1;            /* one restart interval per MCU row */
     jpeg_start_compress(c, TRUE);
+    enc_fast(c, &e->steps, p->lut->mono);              /* a black and white look's glow and grain are neutral too */
     if (e->k == 0)
     {
         for (m = p->markers; m; m = m->next) {
@@ -2899,27 +3393,19 @@ static void *par_encoder(void *arg)
     }
 
     for (; u < p->units; u += NENC) {
-        slot_t *s = &p->slot[u % PSLOTS];
+        slot_t *s = &p->slot[u % p->nslots];
         double t0 = tnow(), t1;
-        int i;
+        int mapped;
         pthread_mutex_lock(&p->mu);
-        while (!p->failed && !(s->state == S_DECODED && s->seq == u)) pthread_cond_wait(&p->cv, &p->mu);
+        while (!p->failed && !(s->seq == u && (s->state == S_DECODED || s->state == S_MAPPED))) pthread_cond_wait(&p->cv, &p->mu);
         if (p->failed) { pthread_mutex_unlock(&p->mu); return NULL; }
+        mapped = s->state == S_MAPPED;
         s->state = S_MAPPING;
         pthread_mutex_unlock(&p->mu);
         t1 = tnow();
         e->wait += t1 - t0;
 
-        for (i = 0; i < s->nrows; i++) {
-            unsigned y = (unsigned)(u * 8 + i);
-            double ta = tnow(), tb, tc;
-            filmlut_lut_rgb(p->lut, s->rows[i], p->width);
-            tb = tnow();
-            halo_row(&p->halo, s->rows[i], p->width, p->height, y);
-            tc = tnow();
-            grain_row(p->lut, s->rows[i], p->width, p->height, y);
-            e->t_lut += tb - ta; e->t_glow += tc - tb; e->t_grain += tnow() - tc;
-        }
+        if (!mapped) par_map(p, s, e->spare, e->t);
         rows_cut(s->rows, s->nrows, p->width, p->xs, p->ow);
         jpeg_write_scanlines(c, s->rows, s->nrows);
         e->busy += tnow() - t1;
@@ -3014,11 +3500,21 @@ static int apply_parallel(const char *in_path, const char *tmp_path,
         goto finish;
     }
     jpeg_create_decompress(&d); d_ok = 1;
-    jpeg_stdio_src(&d, fin);
+    src_file(&d, fin);
     jpeg_save_markers(&d, JPEG_APP0 + 1, 0xFFFF);
     jpeg_read_header(&d, TRUE);
     d.out_color_space = JCS_RGB;
     dec_options(&d);
+    /* 1.07: a camera's 4:2:2 photo at full size, uncropped: take the decoder's planes as they are. Upsampling and
+     * conversion to RGB, a third of the decoder thread's work, move (ycc_row) to the other threads.
+     * Not with NEON, where libjpeg does them faster itself. */
+    p->raw = lut->pack && d.num_components == 3 && d.jpeg_color_space == JCS_YCbCr && !d.progressive_mode &&
+             d.comp_info[0].h_samp_factor == 2 && d.comp_info[0].v_samp_factor == 1 &&
+             d.comp_info[1].h_samp_factor == 1 && d.comp_info[1].v_samp_factor == 1 &&
+             d.comp_info[2].h_samp_factor == 1 && d.comp_info[2].v_samp_factor == 1 &&
+             g_scale8 == 8 && g_crop <= 100 && !g_format && !g_dec_plain && d.image_width >= 64 && !jsimd_can_ycc_rgb();
+    d.raw_data_out = p->raw ? TRUE : FALSE;
+    p->nslots = p->raw ? PSLOTS_RAW : PSLOTS;
     jpeg_start_decompress(&d);                         /* also initialises SIMD detection on this thread */
     crop_start(&d, &win);                              /* 0.75: Frame lines */
 
@@ -3033,7 +3529,14 @@ static int apply_parallel(const char *in_path, const char *tmp_path,
     g_tglow = tnow() - g_tglow;
     halo_window(&p->halo, &win);
     halo_prepare(&p->halo, p->width);
-    for (i = 0; i < PSLOTS; i++) {
+    p->ystride = (d.output_width + 15) & ~15u;
+    p->cwidth = (d.output_width + 1) / 2;
+    if (p->raw) {
+        p->spare = (*d.mem->alloc_sarray)((j_common_ptr)&d, JPOOL_IMAGE, d.output_width * 3, 8);
+        for (i = 0; i < NENC; i++)
+            p->enc[i].spare = (*d.mem->alloc_sarray)((j_common_ptr)&d, JPOOL_IMAGE, d.output_width * 3, 8);
+    }
+    for (i = 0; i < p->nslots; i++) {
         p->slot[i].rows = (*d.mem->alloc_sarray)((j_common_ptr)&d, JPOOL_IMAGE, d.output_width * 3, 8);
         p->slot[i].state = S_FREE;
         p->slot[i].seq = -1;
@@ -3066,19 +3569,30 @@ static int apply_parallel(const char *in_path, const char *tmp_path,
 
     /* Decoder loop: one MCU row (8 pixel rows) per slot. */
     for (u = 0; u < p->units; u++) {
-        slot_t *s = &p->slot[u % PSLOTS];
+        slot_t *s = &p->slot[u % p->nslots];
         int got = 0, want;
-        double t0, t1;
+        double t0, t1, h0 = p->help;
         if (g_cancel) { par_fail(p, "cancelled", NULL); break; }
         t0 = tnow();
         pthread_mutex_lock(&p->mu);
-        while (!p->failed && s->state != S_FREE) pthread_cond_wait(&p->cv, &p->mu);
+        while (!p->failed && s->state != S_FREE)
+            if (!par_help(p)) pthread_cond_wait(&p->cv, &p->mu);
         pthread_mutex_unlock(&p->mu);
         if (p->failed) break;
         t1 = tnow();
-        dec_wait += t1 - t0;
+        dec_wait += t1 - t0 - (p->help - h0);
         want = (u == p->units - 1) ? (int)((JDIMENSION)p->height - (JDIMENSION)u * 8) : 8;
-        while (got < want) got += jpeg_read_scanlines(&d, s->rows + got, want - got);
+        if (p->raw) {
+            JSAMPROW pl[3][8];
+            JSAMPARRAY planes[3] = { pl[0], pl[1], pl[2] };
+            for (i = 0; i < 8; i++) {
+                pl[0][i] = s->rows[i];
+                pl[1][i] = s->rows[i] + p->ystride;
+                pl[2][i] = s->rows[i] + p->ystride + p->ystride / 2;
+            }
+            jpeg_read_raw_data(&d, planes, 8);
+            got = want;
+        } else while (got < want) got += jpeg_read_scanlines(&d, s->rows + got, want - got);
         dec_busy += tnow() - t1;
         if (derr.pub.num_warnings > 0) { par_fail(p, "damaged or incomplete JPEG", NULL); break; }
         pthread_mutex_lock(&p->mu);
@@ -3091,6 +3605,11 @@ static int apply_parallel(const char *in_path, const char *tmp_path,
 
 finish:
     t_dec_end = tnow();
+    if (nthreads == NENC) {                             /* 1.07: all decoded: this thread helps with what is left */
+        pthread_mutex_lock(&p->mu);
+        while (!p->failed && par_help(p)) ;
+        pthread_mutex_unlock(&p->mu);
+    }
     for (i = 0; i < nthreads; i++) pthread_join(th[i], NULL);
     t_dec_end = tnow() - t_dec_end;     /* now: encoder tail after the decoder finished */
     if (!p->failed && d_ok) {
@@ -3173,15 +3692,15 @@ finish:
         double eb = 0, ew = 0, el = 0, eg = 0, er = 0;
         for (i = 0; i < NENC; i++) {
             eb += p->enc[i].busy; ew += p->enc[i].wait;
-            el += p->enc[i].t_lut; eg += p->enc[i].t_glow; er += p->enc[i].t_grain;
+            el += p->enc[i].t[0]; eg += p->enc[i].t[1]; er += p->enc[i].t[2];
         }
         snprintf(g_stats, sizeof g_stats,
                  "parallel x%d cpus=%ld total=%.1fs | decode busy %.1f wait %.1f | lut+encode busy %.1f wait %.1f (sum of %d)"
                  " [lut %.2f glow %.2f grain %.2f encode %.2f] | glow map %.2f (decode %.2f jpeg %.2f; src %.2f stages %.2f final %.2f core %.2f)%s " BUILD_TAG ""
-                 " | tail %.1f split %.2f write %.1f",
+                 " | tail %.1f split %.2f write %.1f | decoder helped %.1f [look %.2f glow %.2f grain %.2f]%s",
                  NENC, online_cpus(), tnow() - t_start, dec_busy, dec_wait, eb, ew, NENC,
                  el, eg, er, eb - el - eg - er, g_tglow, p->halo.t_dec, p->halo.tp[0], p->halo.tp[1], p->halo.tp[2], p->halo.tp[3], p->halo.tp[4], g_pre_used ? " started early" : "",
-                 t_dec_end, t_split, t_write);
+                 t_dec_end, t_split, t_write, p->help, p->t[0], p->t[1], p->t[2], p->raw ? " raw" : "");
     }
     {
         static int benched = 0;
@@ -3238,11 +3757,13 @@ static int apply_any(const char *in_path, const char *out_path,
     extras_free();
     g_prev_s = 0;
     g_prev_planned = !g_no_extras;
+    lut_pack(&lut);                                   /* 1.07 */
     sync_dir_of(out_path, 1);                         /* 0.77: a day folder made when the photo was queued: on the card first */
     crop_probe(in_path, &g_xwin);                     /* 0.75: where the crop falls, for the preview and thumbnail */
     if (g_prev_planned) extras_start(in_path, &lut);
     rc = g_force_serial ? 4 : apply_parallel(in_path, tmp_path, &lut, quality, msg, msglen);
-    extras_wait();                    /* before the fallback: apply_serial() puts the thumbnail in at the start */
+    extras_wait();                    /* it reads the packed look too */
+    lut_unpack(&lut);                 /* before the fallback, which needs the memory: apply_serial() puts the thumbnail in at the start */
     if (rc == 4) {   /* not enough memory / threads: use the proven single-encoder pipeline */
         g_cancel = 0;
         return apply_serial(in_path, out_path, lut_file, lut_len, quality, msg, msglen);
